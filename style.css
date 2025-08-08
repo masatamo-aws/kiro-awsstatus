@@ -1,0 +1,2804 @@
+/* AWS リージョンステータス監視 - カスタムスタイル */
+
+/* ===== 基本設定 ===== */
+:root {
+    /* ブレークポイント定義 */
+    --breakpoint-sm: 576px;   /* スマートフォン（縦） */
+    --breakpoint-md: 768px;   /* タブレット（縦） */
+    --breakpoint-lg: 992px;   /* タブレット（横）・小型ノートPC */
+    --breakpoint-xl: 1200px;  /* デスクトップ */
+    --breakpoint-xxl: 1400px; /* 大型デスクトップ */
+    
+    /* カラーパレット */
+    --status-operational: #28a745;  /* 緑 - 正常 */
+    --status-degraded: #ffc107;     /* 黄 - 性能低下 */
+    --status-outage: #dc3545;       /* 赤 - 障害 */
+    --status-limited: #17a2b8;      /* 青 - 制限付き */
+    --status-unavailable: #6c757d;  /* グレー - 利用不可 */
+    --bg-primary: #007bff;          /* プライマリ背景 */
+    --text-primary: #212529;        /* メインテキスト */
+    --text-secondary: #6c757d;      /* セカンダリテキスト */
+    --border-color: #dee2e6;        /* ボーダー色 */
+    --shadow-sm: 0 2px 4px rgba(0,0,0,0.1);
+    --shadow-md: 0 4px 8px rgba(0,0,0,0.15);
+}
+
+body {
+    background-color: #f8f9fa;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    line-height: 1.6;
+}
+
+/* ===== レスポンシブレイアウト ===== */
+
+/* デスクトップ（> 992px）: 3カラムレイアウト */
+@media (min-width: 992px) {
+    .layout-desktop {
+        display: grid;
+        grid-template-columns: 300px 1fr 350px;
+        grid-template-areas: 
+            "sidebar main incidents";
+        gap: 20px;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+    
+    .region-sidebar {
+        grid-area: sidebar;
+    }
+    
+    .service-main {
+        grid-area: main;
+    }
+    
+    .incident-sidebar {
+        grid-area: incidents;
+    }
+}
+
+/* タブレット（768px - 991px）: 2カラムレイアウト */
+@media (min-width: 768px) and (max-width: 991px) {
+    .layout-desktop {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-areas: 
+            "sidebar main"
+            "incidents incidents";
+        gap: 15px;
+    }
+    
+    .region-sidebar {
+        grid-area: sidebar;
+    }
+    
+    .service-main {
+        grid-area: main;
+    }
+    
+    .incident-sidebar {
+        grid-area: incidents;
+    }
+}
+
+/* スマートフォン（< 768px）: 1カラムレイアウト */
+@media (max-width: 767px) {
+    .layout-desktop {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    
+    /* タッチフレンドリーなボタンサイズ */
+    .btn-touch {
+        min-height: 44px;
+        min-width: 44px;
+        padding: 12px 16px;
+        font-size: 0.9rem;
+    }
+    
+    /* ヘッダーの調整 */
+    header h1 {
+        font-size: 1.5rem !important;
+    }
+    
+    header p {
+        font-size: 0.8rem;
+    }
+    
+    /* カードヘッダーの調整 */
+    .card-header {
+        padding: 0.75rem 1rem;
+    }
+    
+    .card-header h5 {
+        font-size: 1rem;
+    }
+}
+
+/* 横向きスマートフォン対応 */
+@media (max-width: 767px) and (orientation: landscape) {
+    .service-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+    
+    .incident-list {
+        max-height: 300px;
+        overflow-y: auto;
+    }
+}
+
+/* ===== コンポーネントスタイル ===== */
+
+/* カード共通スタイル */
+.card {
+    border: none;
+    box-shadow: var(--shadow-sm);
+    border-radius: 8px;
+    margin-bottom: 1rem;
+}
+
+.card-header {
+    background-color: #f8f9fa;
+    border-bottom: 1px solid var(--border-color);
+    font-weight: 600;
+    border-radius: 8px 8px 0 0 !important;
+}
+
+.card-body {
+    padding: 1.25rem;
+}
+
+/* リージョン選択ボタン */
+.region-btn {
+    width: 100%;
+    text-align: left;
+    margin-bottom: 0.5rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border-color);
+    background: white;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.region-btn:hover {
+    background-color: #f8f9fa;
+    border-color: var(--bg-primary);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+}
+
+.region-btn.active {
+    background-color: var(--bg-primary);
+    color: white;
+    border-color: var(--bg-primary);
+}
+
+.region-btn .flag {
+    font-size: 1.2rem;
+}
+
+/* サービスステータス表示 */
+.service-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1rem;
+}
+
+@media (max-width: 767px) {
+    .service-grid {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+}
+
+.service-item {
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem;
+    background: white;
+    transition: all 0.3s ease;
+    position: relative;
+}
+
+.service-item:hover {
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+}
+
+.service-header {
+    display: flex;
+    justify-content: between;
+    align-items: flex-start;
+    margin-bottom: 0.5rem;
+}
+
+.service-info {
+    flex: 1;
+}
+
+.service-name {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 1rem;
+    margin-bottom: 0.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.service-description {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+}
+
+.service-category {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* ステータスバッジ */
+.status-badge {
+    font-size: 0.75rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+}
+
+.status-operational {
+    background-color: rgba(40, 167, 69, 0.1);
+    color: var(--status-operational);
+    border: 1px solid rgba(40, 167, 69, 0.2);
+}
+
+.status-degraded {
+    background-color: rgba(255, 193, 7, 0.1);
+    color: #856404;
+    border: 1px solid rgba(255, 193, 7, 0.2);
+}
+
+.status-outage {
+    background-color: rgba(220, 53, 69, 0.1);
+    color: var(--status-outage);
+    border: 1px solid rgba(220, 53, 69, 0.2);
+}
+
+.status-limited {
+    background-color: rgba(23, 162, 184, 0.1);
+    color: var(--status-limited);
+    border: 1px solid rgba(23, 162, 184, 0.2);
+}
+
+.status-unavailable {
+    background-color: rgba(108, 117, 125, 0.1);
+    color: var(--status-unavailable);
+    border: 1px solid rgba(108, 117, 125, 0.2);
+}
+
+/* カテゴリフィルター */
+.category-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-bottom: 1.5rem;
+    padding: 0;
+    border-bottom: 2px solid var(--border-color);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.category-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.category-tab {
+    padding: 0.75rem 1rem;
+    border: none;
+    background: none;
+    color: var(--text-secondary);
+    border-bottom: 3px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 6px 6px 0 0;
+    position: relative;
+    min-height: 44px;
+}
+
+.category-tab:hover:not(.disabled) {
+    color: var(--bg-primary);
+    background-color: rgba(0, 123, 255, 0.05);
+    transform: translateY(-1px);
+}
+
+.category-tab.active {
+    color: var(--bg-primary);
+    border-bottom-color: var(--bg-primary);
+    font-weight: 600;
+    background-color: rgba(0, 123, 255, 0.1);
+}
+
+.category-tab.disabled {
+    color: var(--text-secondary);
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.category-tab i {
+    font-size: 1rem;
+}
+
+/* カテゴリタブのフォーカス表示 */
+.category-tab:focus {
+    outline: 2px solid var(--bg-primary);
+    outline-offset: 2px;
+    z-index: 1;
+}
+
+/* カテゴリセクション */
+.category-section {
+    margin-bottom: 2rem;
+}
+
+.category-header {
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 1.1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 1rem;
+}
+
+.category-header i {
+    color: var(--bg-primary);
+    font-size: 1.2rem;
+}
+
+/* レスポンシブ対応 */
+@media (max-width: 991px) {
+    .category-tabs {
+        justify-content: flex-start;
+        padding: 0 0.5rem;
+        margin: 0 -0.5rem 1.5rem;
+    }
+    
+    .category-tab {
+        font-size: 0.85rem;
+        padding: 0.6rem 0.8rem;
+        min-width: auto;
+    }
+    
+    .category-header {
+        font-size: 1rem;
+    }
+}
+
+@media (max-width: 767px) {
+    .category-tabs {
+        gap: 0.125rem;
+        margin-bottom: 1rem;
+    }
+    
+    .category-tab {
+        font-size: 0.8rem;
+        padding: 0.5rem 0.7rem;
+        flex-direction: column;
+        gap: 0.25rem;
+        text-align: center;
+        min-width: 80px;
+    }
+    
+    .category-tab i {
+        font-size: 1.1rem;
+    }
+    
+    .category-header {
+        font-size: 0.95rem;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+    }
+}
+
+/* 横向きモバイル対応 */
+@media (max-width: 767px) and (orientation: landscape) {
+    .category-tabs {
+        margin-bottom: 0.75rem;
+    }
+    
+    .category-tab {
+        flex-direction: row;
+        gap: 0.5rem;
+        min-width: auto;
+        padding: 0.4rem 0.6rem;
+    }
+}
+
+/* タッチデバイス用の調整 */
+.touch-device .category-tab {
+    min-height: 44px;
+    min-width: 44px;
+}
+
+.touch-device .category-tab:active {
+    transform: scale(0.98);
+    background-color: rgba(0, 123, 255, 0.15);
+}
+
+/* カテゴリフィルターのアニメーション */
+.category-tabs {
+    animation: slideInDown 0.3s ease-out;
+}
+
+@keyframes slideInDown {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* カテゴリ切り替え時のアニメーション */
+.service-grid {
+    animation: fadeInUp 0.3s ease-out;
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* 高コントラストモード対応 */
+@media (prefers-contrast: high) {
+    .category-tab {
+        border: 1px solid var(--border-color);
+        margin-bottom: -1px;
+    }
+    
+    .category-tab.active {
+        border-color: var(--bg-primary);
+        border-bottom-width: 3px;
+    }
+    
+    .category-header {
+        border-bottom-width: 2px;
+    }
+}
+
+/* 動きを減らす設定 */
+@media (prefers-reduced-motion: reduce) {
+    .category-tab:hover {
+        transform: none;
+    }
+    
+    .category-tabs,
+    .service-grid {
+        animation: none;
+    }
+    
+    .touch-device .category-tab:active {
+        transform: none;
+    }
+}
+
+/* 障害・メンテナンス履歴 */
+.incident-list {
+    max-height: 500px;
+    overflow-y: auto;
+}
+
+.incident-item {
+    border-left: 4px solid var(--status-outage);
+    padding: 1rem;
+    margin-bottom: 1rem;
+    background: white;
+    border-radius: 0 8px 8px 0;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.2s ease;
+}
+
+.incident-item:hover {
+    box-shadow: var(--shadow-md);
+}
+
+.incident-resolved {
+    border-left-color: var(--status-operational);
+}
+
+.incident-investigating {
+    border-left-color: var(--status-degraded);
+}
+
+.incident-monitoring {
+    border-left-color: var(--status-limited);
+}
+
+.incident-title {
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.incident-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.incident-status {
+    font-size: 0.75rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 8px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.incident-time {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.incident-description {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+/* アラートサマリー */
+#alertSummary .badge {
+    font-size: 0.9rem;
+    padding: 0.5rem 0.75rem;
+}
+
+/* ローディング・エラー表示 */
+.loading-spinner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    color: var(--text-secondary);
+}
+
+.error-message {
+    background-color: rgba(220, 53, 69, 0.1);
+    border: 1px solid rgba(220, 53, 69, 0.2);
+    color: var(--status-outage);
+    padding: 1rem;
+    border-radius: 8px;
+    margin: 1rem 0;
+}
+
+/* アニメーション */
+.refresh-animation {
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.fade-in {
+    animation: fadeIn 0.3s ease-in;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ボタンホバー効果 */
+.btn:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+}
+
+.btn:active {
+    transform: translateY(0);
+}
+
+/* スクロールバーのスタイリング */
+.incident-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.incident-list::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 3px;
+}
+
+.incident-list::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 3px;
+}
+
+.incident-list::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
+/* フッター */
+footer {
+    margin-top: 3rem;
+    border-top: 1px solid var(--border-color);
+}
+
+/* アクセシビリティ対応 */
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* 高コントラストモード対応 */
+@media (prefers-contrast: high) {
+    .card {
+        border: 2px solid var(--border-color);
+    }
+    
+    .status-badge {
+        border-width: 2px;
+    }
+}/* =====
+ タッチフレンドリーUI ===== */
+
+/* タッチデバイス検出時の基本設定 */
+.touch-device {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    -khtml-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+}
+
+/* タッチフレンドリーボタン（44px以上） */
+.btn-touch {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 12px 16px;
+    font-size: 0.9rem;
+    border-radius: 8px;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.btn-touch:active {
+    transform: scale(0.98);
+    transition: transform 0.1s ease;
+}
+
+/* タッチリップル効果 */
+.btn-touch::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.3);
+    transform: translate(-50%, -50%);
+    transition: width 0.3s ease, height 0.3s ease;
+    pointer-events: none;
+}
+
+.btn-touch:active::before {
+    width: 100px;
+    height: 100px;
+}
+
+/* リージョンボタンのタッチ最適化 */
+.region-btn {
+    min-height: 60px;
+    padding: 12px 16px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.region-btn:active {
+    transform: scale(0.98);
+    background-color: rgba(0, 123, 255, 0.1);
+}
+
+/* サービスカードのタッチ最適化 */
+.service-item {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+}
+
+.service-item:active {
+    transform: scale(0.99);
+    transition: transform 0.1s ease;
+}
+
+/* モバイル専用のサービスグリッド */
+@media (max-width: 767px) {
+    .service-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+    
+    .service-item {
+        padding: 16px;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    
+    .service-name {
+        font-size: 1.1rem;
+        margin-bottom: 8px;
+    }
+    
+    .service-description {
+        font-size: 0.9rem;
+        line-height: 1.4;
+    }
+    
+    .status-badge {
+        font-size: 0.8rem;
+        padding: 6px 12px;
+        min-height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
+/* 横向きモバイル対応 */
+@media (max-width: 767px) and (orientation: landscape) {
+    .service-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+    
+    .service-item {
+        padding: 12px;
+    }
+    
+    .service-name {
+        font-size: 1rem;
+    }
+    
+    .service-description {
+        font-size: 0.85rem;
+    }
+}
+
+/* タッチ用のドロップダウンメニュー */
+.dropdown-menu {
+    min-width: 200px;
+    border-radius: 12px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    border: none;
+    padding: 8px 0;
+}
+
+.dropdown-item {
+    padding: 12px 20px;
+    font-size: 0.9rem;
+    border-radius: 0;
+    transition: background-color 0.2s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.dropdown-item:active {
+    background-color: rgba(0, 123, 255, 0.1);
+    transform: none;
+}
+
+/* スワイプジェスチャー対応 */
+.swipe-container {
+    touch-action: pan-x;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.swipe-container::-webkit-scrollbar {
+    display: none;
+}
+
+/* プルトゥリフレッシュ風の効果 */
+.refresh-indicator {
+    position: absolute;
+    top: -50px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: white;
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    transition: all 0.3s ease;
+    opacity: 0;
+}
+
+.refresh-indicator.show {
+    top: 10px;
+    opacity: 1;
+}
+
+/* タッチ用のモーダル・オーバーレイ */
+.touch-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 1000;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s ease;
+    touch-action: none;
+}
+
+.touch-overlay.show {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* タッチ用のボトムシート */
+.bottom-sheet {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: white;
+    border-radius: 20px 20px 0 0;
+    padding: 20px;
+    transform: translateY(100%);
+    transition: transform 0.3s ease;
+    z-index: 1001;
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
+.bottom-sheet.show {
+    transform: translateY(0);
+}
+
+.bottom-sheet-handle {
+    width: 40px;
+    height: 4px;
+    background: #ccc;
+    border-radius: 2px;
+    margin: 0 auto 20px;
+    cursor: pointer;
+}
+
+/* タッチ用のスナックバー */
+.snackbar {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(100px);
+    background: #333;
+    color: white;
+    padding: 12px 24px;
+    border-radius: 24px;
+    font-size: 0.9rem;
+    z-index: 1002;
+    transition: transform 0.3s ease;
+    max-width: 90vw;
+    text-align: center;
+}
+
+.snackbar.show {
+    transform: translateX(-50%) translateY(0);
+}
+
+/* 大きなタッチターゲット */
+.touch-target {
+    min-height: 44px;
+    min-width: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* タッチ用のチェックボックス・ラジオボタン */
+.form-check-input {
+    width: 20px;
+    height: 20px;
+    margin-top: 0;
+}
+
+.form-check-label {
+    padding-left: 8px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+}
+
+/* タッチ用のスライダー */
+.range-slider {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 8px;
+    border-radius: 4px;
+    background: #ddd;
+    outline: none;
+    touch-action: manipulation;
+}
+
+.range-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--bg-primary);
+    cursor: pointer;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.range-slider::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--bg-primary);
+    cursor: pointer;
+    border: none;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+/* タッチデバイス用のホバー効果無効化 */
+@media (hover: none) and (pointer: coarse) {
+    .service-item:hover {
+        transform: none;
+        box-shadow: var(--shadow-sm);
+    }
+    
+    .region-btn:hover {
+        transform: none;
+        background-color: white;
+        border-color: var(--border-color);
+    }
+    
+    .btn:hover {
+        transform: none;
+        box-shadow: none;
+    }
+}
+
+/* 振動フィードバック用のクラス */
+.haptic-feedback {
+    /* JavaScriptで振動フィードバックを制御 */
+}
+
+/* タッチ用のローディングスピナー */
+.touch-loading {
+    width: 32px;
+    height: 32px;
+    border: 3px solid #f3f3f3;
+    border-top: 3px solid var(--bg-primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+/* タッチ用のプログレスバー */
+.touch-progress {
+    width: 100%;
+    height: 8px;
+    background: #f0f0f0;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.touch-progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--bg-primary), #0056b3);
+    border-radius: 4px;
+    transition: width 0.3s ease;
+}
+
+/* タッチ用のツールチップ */
+.touch-tooltip {
+    position: absolute;
+    background: rgba(0, 0, 0, 0.8);
+    color: white;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    z-index: 1003;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.2s ease;
+    pointer-events: none;
+}
+
+.touch-tooltip.show {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* 安全エリア対応（iPhone X以降） */
+@supports (padding: max(0px)) {
+    .safe-area-inset-top {
+        padding-top: max(20px, env(safe-area-inset-top));
+    }
+    
+    .safe-area-inset-bottom {
+        padding-bottom: max(20px, env(safe-area-inset-bottom));
+    }
+    
+    .safe-area-inset-left {
+        padding-left: max(20px, env(safe-area-inset-left));
+    }
+    
+    .safe-area-inset-right {
+        padding-right: max(20px, env(safe-area-inset-right));
+    }
+}/*
+ リップルアニメーション */
+@keyframes ripple {
+    to {
+        transform: scale(4);
+        opacity: 0;
+    }
+}/*
+ ===== アクセシビリティ対応 ===== */
+
+/* スクリーンリーダー専用テキスト */
+.visually-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+/* フォーカス表示の強化 */
+*:focus {
+    outline: 2px solid var(--bg-primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+/* ボタンのフォーカス表示 */
+.btn:focus,
+.region-btn:focus {
+    outline: 2px solid var(--bg-primary);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(0, 123, 255, 0.25);
+}
+
+/* サービスカードのフォーカス表示 */
+.service-item:focus {
+    outline: 2px solid var(--bg-primary);
+    outline-offset: 2px;
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md), 0 0 0 4px rgba(0, 123, 255, 0.25);
+}
+
+/* キーボードナビゲーション用のスタイル */
+.keyboard-navigation .service-item:focus {
+    background-color: rgba(0, 123, 255, 0.05);
+}
+
+/* 高コントラストモード対応 */
+@media (prefers-contrast: high) {
+    :root {
+        --status-operational: #006600;
+        --status-degraded: #cc6600;
+        --status-outage: #cc0000;
+        --status-limited: #0066cc;
+        --text-primary: #000000;
+        --text-secondary: #333333;
+        --border-color: #000000;
+    }
+    
+    .card {
+        border: 2px solid var(--border-color);
+    }
+    
+    .status-badge {
+        border-width: 2px;
+        font-weight: 700;
+    }
+    
+    .service-item {
+        border-width: 2px;
+    }
+    
+    .region-btn {
+        border-width: 2px;
+    }
+    
+    .region-btn.active {
+        border-width: 3px;
+    }
+}
+
+/* 色覚異常対応 */
+.status-operational::before {
+    content: "✓ ";
+    font-weight: bold;
+}
+
+.status-degraded::before {
+    content: "⚠ ";
+    font-weight: bold;
+}
+
+.status-outage::before {
+    content: "✗ ";
+    font-weight: bold;
+}
+
+.status-limited::before {
+    content: "ⓘ ";
+    font-weight: bold;
+}
+
+/* 動きを減らす設定 */
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    
+    .fade-in {
+        animation: none;
+    }
+    
+    .refresh-animation {
+        animation: none;
+    }
+    
+    .service-item:hover,
+    .service-item:focus {
+        transform: none;
+    }
+    
+    .btn:hover,
+    .btn:focus {
+        transform: none;
+    }
+}
+
+/* 大きなテキスト設定 */
+@media (min-resolution: 192dpi) {
+    body {
+        font-size: 1.1rem;
+    }
+    
+    .btn {
+        font-size: 1rem;
+        padding: 0.75rem 1.5rem;
+    }
+    
+    .service-name {
+        font-size: 1.2rem;
+    }
+    
+    .status-badge {
+        font-size: 0.9rem;
+        padding: 0.5rem 0.75rem;
+    }
+}
+
+/* スキップリンク */
+.skip-link {
+    position: absolute;
+    top: -40px;
+    left: 6px;
+    background: var(--bg-primary);
+    color: white;
+    padding: 8px;
+    text-decoration: none;
+    border-radius: 4px;
+    z-index: 10000;
+    transition: top 0.3s;
+}
+
+.skip-link:focus {
+    top: 6px;
+    outline: 2px solid white;
+}
+
+/* ARIA Live領域 */
+[aria-live] {
+    position: relative;
+}
+
+/* ロール別のスタイル */
+[role="radiogroup"] {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+[role="radio"] {
+    position: relative;
+}
+
+[role="radio"][aria-checked="true"]::after {
+    content: "";
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--bg-primary);
+}
+
+[role="status"] {
+    font-weight: 600;
+}
+
+[role="article"] {
+    border-radius: 8px;
+    transition: all 0.2s ease;
+}
+
+[role="article"]:focus-within {
+    box-shadow: var(--shadow-md);
+}
+
+/* エラーメッセージのアクセシビリティ */
+.error-message {
+    role: alert;
+    aria-live: assertive;
+}
+
+/* ローディング状態のアクセシビリティ */
+.loading-spinner[aria-label] {
+    position: relative;
+}
+
+/* ツールチップのアクセシビリティ */
+[aria-describedby] {
+    position: relative;
+}
+
+/* キーボードユーザー向けのヘルプテキスト */
+.keyboard-help {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-top: 0.5rem;
+}
+
+.keyboard-help.visually-hidden-focusable {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.keyboard-help.visually-hidden-focusable:focus {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: 0.5rem;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    background: var(--bg-primary);
+    color: white;
+    border-radius: 4px;
+}
+
+/* タブレット・モバイルでのアクセシビリティ調整 */
+@media (max-width: 991px) {
+    .btn-touch:focus {
+        outline-width: 3px;
+        outline-offset: 3px;
+    }
+    
+    .service-item:focus {
+        outline-width: 3px;
+        outline-offset: 3px;
+    }
+}
+
+/* ダークモード対応（システム設定に基づく） */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg-primary: #0d6efd;
+        --text-primary: #ffffff;
+        --text-secondary: #adb5bd;
+        --border-color: #495057;
+    }
+    
+    body {
+        background-color: #212529;
+        color: var(--text-primary);
+    }
+    
+    .card {
+        background-color: #343a40;
+        border-color: var(--border-color);
+    }
+    
+    .card-header {
+        background-color: #495057;
+        border-color: var(--border-color);
+    }
+    
+    .service-item {
+        background-color: #343a40;
+        border-color: var(--border-color);
+    }
+    
+    .region-btn {
+        background-color: #343a40;
+        border-color: var(--border-color);
+        color: var(--text-primary);
+    }
+    
+    .region-btn:hover {
+        background-color: #495057;
+    }
+    
+    .region-btn.active {
+        background-color: var(--bg-primary);
+        color: white;
+    }
+}/* ==
+=== 障害・メンテナンス履歴 ===== */
+
+/* 障害履歴ヘッダー */
+.incident-header {
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 0.75rem;
+}
+
+.incident-stats {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.incident-controls {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.incident-sort-btn,
+.incident-filter-btn {
+    min-width: 36px;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* 障害リスト */
+.incident-list {
+    max-height: 500px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+/* 障害アイテム */
+.incident-item {
+    border-left: 4px solid var(--status-outage);
+    padding: 1rem;
+    margin-bottom: 1rem;
+    background: white;
+    border-radius: 0 8px 8px 0;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.2s ease;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.incident-item:hover {
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+}
+
+.incident-item:focus {
+    outline: 2px solid var(--bg-primary);
+    outline-offset: 2px;
+}
+
+/* 障害ステータス別の色分け */
+.incident-resolved {
+    border-left-color: var(--status-operational);
+}
+
+.incident-investigating {
+    border-left-color: var(--status-degraded);
+}
+
+.incident-monitoring {
+    border-left-color: var(--status-limited);
+}
+
+.incident-identified {
+    border-left-color: #fd7e14;
+}
+
+/* 障害コンテンツ */
+.incident-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.incident-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.incident-title {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    line-height: 1.3;
+    margin: 0;
+}
+
+.incident-severity {
+    font-size: 0.7rem;
+    padding: 0.2rem 0.4rem;
+    border-radius: 4px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+
+.severity-low {
+    background-color: rgba(40, 167, 69, 0.1);
+    color: var(--status-operational);
+    border: 1px solid rgba(40, 167, 69, 0.2);
+}
+
+.severity-medium {
+    background-color: rgba(255, 193, 7, 0.1);
+    color: #856404;
+    border: 1px solid rgba(255, 193, 7, 0.2);
+}
+
+.severity-high {
+    background-color: rgba(253, 126, 20, 0.1);
+    color: #fd7e14;
+    border: 1px solid rgba(253, 126, 20, 0.2);
+}
+
+.severity-critical {
+    background-color: rgba(220, 53, 69, 0.1);
+    color: var(--status-outage);
+    border: 1px solid rgba(220, 53, 69, 0.2);
+}
+
+/* 障害メタ情報 */
+.incident-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.incident-status-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.incident-status {
+    font-size: 0.75rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 8px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.incident-time {
+    font-size: 0.8rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.incident-duration {
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+/* 障害説明 */
+.incident-description {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    margin-bottom: 0.75rem;
+}
+
+/* 影響サービス */
+.incident-services {
+    margin-top: 0.75rem;
+}
+
+.affected-services {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-top: 0.25rem;
+}
+
+.service-tag {
+    background-color: rgba(0, 123, 255, 0.1);
+    color: var(--bg-primary);
+    font-size: 0.7rem;
+    padding: 0.2rem 0.4rem;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border: 1px solid rgba(0, 123, 255, 0.2);
+}
+
+/* 障害アクション */
+.incident-actions {
+    flex-shrink: 0;
+}
+
+.incident-actions .btn {
+    font-size: 0.8rem;
+    padding: 0.4rem 0.8rem;
+}
+
+/* 障害詳細（ボトムシート内） */
+.incident-details {
+    padding: 0.5rem 0;
+}
+
+.incident-details-title {
+    color: var(--text-primary);
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.incident-details-meta {
+    background-color: #f8f9fa;
+    padding: 1rem;
+    border-radius: 8px;
+}
+
+.incident-details-timeline {
+    background-color: #f8f9fa;
+    padding: 1rem;
+    border-radius: 8px;
+}
+
+.timeline {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.timeline li {
+    padding: 0.25rem 0;
+    border-left: 2px solid var(--bg-primary);
+    padding-left: 1rem;
+    margin-left: 0.5rem;
+    position: relative;
+}
+
+.timeline li::before {
+    content: '';
+    position: absolute;
+    left: -5px;
+    top: 0.5rem;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--bg-primary);
+}
+
+.incident-details-description {
+    background-color: #f8f9fa;
+    padding: 1rem;
+    border-radius: 8px;
+}
+
+.affected-services-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.service-item-small {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    background-color: #f8f9fa;
+    border-radius: 6px;
+}
+
+.service-item-small i {
+    color: var(--bg-primary);
+    width: 20px;
+    text-align: center;
+}
+
+.service-item-small small {
+    margin-left: auto;
+}
+
+/* ドロップダウンメニュー */
+.incident-dropdown-menu {
+    min-width: 150px;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    border: none;
+    padding: 0.5rem 0;
+}
+
+.incident-dropdown-menu .dropdown-item {
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.incident-dropdown-menu .dropdown-item.active {
+    background-color: rgba(0, 123, 255, 0.1);
+    color: var(--bg-primary);
+}
+
+/* レスポンシブ対応 */
+@media (max-width: 991px) {
+    .incident-list {
+        max-height: 400px;
+    }
+    
+    .incident-item {
+        padding: 0.75rem;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+    }
+    
+    .incident-actions {
+        align-self: flex-end;
+    }
+    
+    .incident-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+    }
+}
+
+@media (max-width: 767px) {
+    .incident-list {
+        max-height: 300px;
+    }
+    
+    .incident-item {
+        padding: 0.5rem;
+        margin-bottom: 0.75rem;
+    }
+    
+    .incident-title {
+        font-size: 0.9rem;
+    }
+    
+    .incident-description {
+        font-size: 0.8rem;
+    }
+    
+    .incident-controls {
+        gap: 0.125rem;
+    }
+    
+    .incident-sort-btn,
+    .incident-filter-btn {
+        min-width: 32px;
+        min-height: 32px;
+        font-size: 0.8rem;
+    }
+    
+    .affected-services {
+        flex-direction: column;
+        gap: 0.125rem;
+    }
+    
+    .service-tag {
+        font-size: 0.65rem;
+        padding: 0.15rem 0.3rem;
+    }
+}
+
+/* 横向きモバイル対応 */
+@media (max-width: 767px) and (orientation: landscape) {
+    .incident-list {
+        max-height: 250px;
+    }
+    
+    .incident-item {
+        flex-direction: row;
+        align-items: flex-start;
+    }
+}
+
+/* タッチデバイス用の調整 */
+.touch-device .incident-item {
+    min-height: 44px;
+}
+
+.touch-device .incident-sort-btn,
+.touch-device .incident-filter-btn {
+    min-height: 44px;
+    min-width: 44px;
+}
+
+/* 高コントラストモード対応 */
+@media (prefers-contrast: high) {
+    .incident-item {
+        border: 2px solid var(--border-color);
+        border-left-width: 4px;
+    }
+    
+    .incident-status,
+    .incident-severity,
+    .service-tag {
+        border-width: 2px;
+        font-weight: 700;
+    }
+}
+
+/* 動きを減らす設定 */
+@media (prefers-reduced-motion: reduce) {
+    .incident-item:hover {
+        transform: none;
+    }
+    
+    .incident-item {
+        transition: none;
+    }
+}
+
+/* スクロールバーのスタイリング */
+.incident-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.incident-list::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 3px;
+}
+
+.incident-list::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 3px;
+}
+
+.incident-list::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}/* ==
+=== 自動更新とローディング状態 ===== */
+
+/* 更新インジケーター */
+.refresh-indicator {
+    position: absolute;
+    top: -50px;
+    right: 20px;
+    background: white;
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    transition: all 0.3s ease;
+    opacity: 0;
+    z-index: 1000;
+}
+
+.refresh-indicator.show {
+    top: 10px;
+    opacity: 1;
+}
+
+/* 更新ステータス */
+.refresh-status {
+    font-size: 0.8rem;
+    margin-left: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    transition: all 0.2s ease;
+}
+
+.refresh-status.success {
+    color: var(--status-operational);
+}
+
+.refresh-status.error {
+    color: var(--status-outage);
+}
+
+.refresh-status.updating {
+    color: var(--bg-primary);
+}
+
+/* エラーバナー */
+.error-banner {
+    background: linear-gradient(135deg, #f8d7da, #f5c6cb);
+    border: 1px solid #f5c6cb;
+    border-radius: 8px;
+    margin: 1rem;
+    box-shadow: 0 2px 8px rgba(220, 53, 69, 0.15);
+    animation: slideDown 0.3s ease-out;
+    z-index: 1001;
+}
+
+.error-banner.error-network {
+    background: linear-gradient(135deg, #fff3cd, #ffeaa7);
+    border-color: #ffeaa7;
+    box-shadow: 0 2px 8px rgba(255, 193, 7, 0.15);
+}
+
+.error-banner.error-timeout {
+    background: linear-gradient(135deg, #cce7ff, #b3d9ff);
+    border-color: #b3d9ff;
+    box-shadow: 0 2px 8px rgba(23, 162, 184, 0.15);
+}
+
+.error-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1rem;
+}
+
+.error-icon {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.8);
+}
+
+.error-icon i {
+    font-size: 1rem;
+    color: var(--status-outage);
+}
+
+.error-network .error-icon i {
+    color: #856404;
+}
+
+.error-timeout .error-icon i {
+    color: var(--status-limited);
+}
+
+.error-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.error-title {
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 0.25rem;
+}
+
+.error-message {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+.error-close {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0.25rem;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+}
+
+.error-close:hover {
+    background: rgba(0, 0, 0, 0.1);
+    color: var(--text-primary);
+}
+
+/* 統計表示 */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+    margin: 1rem 0;
+}
+
+.stat-item {
+    text-align: center;
+    padding: 1rem;
+    background: #f8f9fa;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+}
+
+.stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--bg-primary);
+    margin-bottom: 0.25rem;
+}
+
+.stat-label {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* 接続状態インジケーター */
+.connection-status {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    background: white;
+    border-radius: 20px;
+    padding: 0.5rem 1rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    font-size: 0.8rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    z-index: 1002;
+    transition: all 0.3s ease;
+    opacity: 0;
+    transform: translateY(20px);
+}
+
+.connection-status.show {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.connection-status.online {
+    border-left: 4px solid var(--status-operational);
+}
+
+.connection-status.offline {
+    border-left: 4px solid var(--status-outage);
+}
+
+.connection-status i {
+    font-size: 1rem;
+}
+
+.connection-status.online i {
+    color: var(--status-operational);
+}
+
+.connection-status.offline i {
+    color: var(--status-outage);
+}
+
+/* プログレスバー */
+.refresh-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: rgba(0, 123, 255, 0.1);
+    z-index: 1003;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.refresh-progress.show {
+    opacity: 1;
+}
+
+.refresh-progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--bg-primary), #0056b3);
+    width: 0%;
+    transition: width 0.3s ease;
+    border-radius: 0 3px 3px 0;
+}
+
+/* 更新履歴 */
+.refresh-history {
+    max-height: 200px;
+    overflow-y: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: #f8f9fa;
+}
+
+.refresh-history-item {
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8rem;
+}
+
+.refresh-history-item:last-child {
+    border-bottom: none;
+}
+
+.refresh-history-item.success {
+    border-left: 3px solid var(--status-operational);
+}
+
+.refresh-history-item.error {
+    border-left: 3px solid var(--status-outage);
+}
+
+.refresh-history-time {
+    color: var(--text-secondary);
+}
+
+.refresh-history-duration {
+    color: var(--text-secondary);
+    font-size: 0.7rem;
+}
+
+/* レスポンシブ対応 */
+@media (max-width: 767px) {
+    .error-banner {
+        margin: 0.5rem;
+    }
+    
+    .error-content {
+        padding: 0.75rem;
+        gap: 0.75rem;
+    }
+    
+    .error-title {
+        font-size: 0.9rem;
+    }
+    
+    .error-message {
+        font-size: 0.8rem;
+    }
+    
+    .stats-grid {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+    
+    .stat-item {
+        padding: 0.75rem;
+    }
+    
+    .stat-value {
+        font-size: 1.25rem;
+    }
+    
+    .connection-status {
+        bottom: 10px;
+        left: 10px;
+        padding: 0.4rem 0.8rem;
+        font-size: 0.75rem;
+    }
+    
+    .refresh-indicator {
+        right: 10px;
+        width: 36px;
+        height: 36px;
+    }
+}
+
+/* アニメーション */
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
+}
+
+.refresh-indicator .spinner-border {
+    animation: spin 1s linear infinite, pulse 2s ease-in-out infinite;
+}
+
+/* 高コントラストモード対応 */
+@media (prefers-contrast: high) {
+    .error-banner {
+        border-width: 2px;
+    }
+    
+    .refresh-status {
+        font-weight: 600;
+    }
+    
+    .stat-item {
+        border-width: 2px;
+    }
+}
+
+/* 動きを減らす設定 */
+@media (prefers-reduced-motion: reduce) {
+    .refresh-indicator,
+    .error-banner,
+    .connection-status {
+        animation: none;
+        transition: none;
+    }
+    
+    .refresh-indicator .spinner-border {
+        animation: spin 1s linear infinite;
+    }
+}
+
+/* ダークモード対応 */
+@media (prefers-color-scheme: dark) {
+    .refresh-indicator {
+        background-color: #343a40;
+        color: white;
+    }
+    
+    .error-banner {
+        background: linear-gradient(135deg, #721c24, #5a1e1e);
+        border-color: #721c24;
+    }
+    
+    .error-banner.error-network {
+        background: linear-gradient(135deg, #856404, #664d03);
+        border-color: #856404;
+    }
+    
+    .error-banner.error-timeout {
+        background: linear-gradient(135deg, #055160, #0a4c5c);
+        border-color: #055160;
+    }
+    
+    .stat-item {
+        background-color: #343a40;
+        border-color: #495057;
+    }
+    
+    .connection-status {
+        background-color: #343a40;
+        color: white;
+    }
+    
+    .refresh-history {
+        background-color: #343a40;
+        border-color: #495057;
+    }
+    
+    .refresh-history-item {
+        border-color: #495057;
+    }
+}/
+* ===== 視覚的アラート機能 ===== */
+
+/* アラートサマリー（ヘッダー） */
+.alert-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 20px;
+    font-weight: 600;
+    font-size: 0.9rem;
+    transition: all 0.3s ease;
+    animation: alertPulse 2s ease-in-out infinite;
+}
+
+.alert-summary.severity-critical {
+    background: linear-gradient(135deg, #dc3545, #c82333);
+    color: white;
+    box-shadow: 0 0 20px rgba(220, 53, 69, 0.5);
+    animation: criticalPulse 1s ease-in-out infinite;
+}
+
+.alert-summary.severity-high {
+    background: linear-gradient(135deg, #fd7e14, #e55a00);
+    color: white;
+    box-shadow: 0 0 15px rgba(253, 126, 20, 0.4);
+}
+
+.alert-summary.severity-medium {
+    background: linear-gradient(135deg, #ffc107, #e0a800);
+    color: #212529;
+    box-shadow: 0 0 10px rgba(255, 193, 7, 0.3);
+}
+
+.alert-summary.severity-low {
+    background: linear-gradient(135deg, #17a2b8, #138496);
+    color: white;
+    box-shadow: 0 0 8px rgba(23, 162, 184, 0.3);
+}
+
+/* 詳細アラート */
+.detailed-alert {
+    margin: 0 1rem 1rem;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    border-left: 6px solid;
+    animation: slideInDown 0.5s ease-out;
+}
+
+.detailed-alert.alert-critical {
+    background: linear-gradient(135deg, #dc3545, #c82333);
+    border-left-color: #721c24;
+    color: white;
+}
+
+.detailed-alert.alert-high {
+    background: linear-gradient(135deg, #fd7e14, #e55a00);
+    border-left-color: #8b4513;
+    color: white;
+}
+
+.detailed-alert.alert-medium {
+    background: linear-gradient(135deg, #ffc107, #e0a800);
+    border-left-color: #856404;
+    color: #212529;
+}
+
+.detailed-alert.alert-low {
+    background: linear-gradient(135deg, #17a2b8, #138496);
+    border-left-color: #0c5460;
+    color: white;
+}
+
+.detailed-alert-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.5rem;
+}
+
+.alert-icon {
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    font-size: 1.5rem;
+}
+
+.alert-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.alert-title {
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+}
+
+.alert-description {
+    font-size: 1rem;
+    opacity: 0.9;
+    line-height: 1.4;
+}
+
+.alert-actions {
+    flex-shrink: 0;
+}
+
+.alert-services {
+    padding: 0 1.5rem 1.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+    margin-top: 1rem;
+}
+
+.affected-services-list {
+    margin-top: 0.75rem;
+}
+
+.services-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.affected-service {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.5rem;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.more-services {
+    padding: 0.25rem 0.5rem;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-style: italic;
+}
+
+/* ステータス変更アニメーション */
+.status-changing {
+    animation: statusChange 0.6s ease-in-out;
+    transform-origin: center;
+}
+
+.status-updated {
+    animation: cardHighlight 1s ease-in-out;
+}
+
+.pulse-danger {
+    animation: pulseDanger 1.5s ease-in-out infinite;
+}
+
+.pulse-warning {
+    animation: pulseWarning 1.5s ease-in-out infinite;
+}
+
+.new-problem {
+    animation: newProblemAlert 2s ease-in-out;
+    border: 2px solid #dc3545;
+    box-shadow: 0 0 20px rgba(220, 53, 69, 0.5);
+}
+
+.problem-resolved {
+    animation: problemResolved 1.5s ease-in-out;
+    border: 2px solid #28a745;
+    box-shadow: 0 0 15px rgba(40, 167, 69, 0.4);
+}
+
+.success-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 3rem;
+    color: #28a745;
+    animation: successPop 1.5s ease-in-out;
+    pointer-events: none;
+    z-index: 10;
+}
+
+/* ローディングシマー効果 */
+.loading-shimmer {
+    position: relative;
+    overflow: hidden;
+}
+
+.shimmer-overlay {
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 255, 255, 0.4),
+        transparent
+    );
+    animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* 緊急アラートオーバーレイ */
+.critical-alert-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.critical-alert-overlay.show {
+    opacity: 1;
+}
+
+.critical-alert-content {
+    background: linear-gradient(135deg, #dc3545, #c82333);
+    color: white;
+    padding: 2rem;
+    border-radius: 16px;
+    max-width: 500px;
+    margin: 1rem;
+    box-shadow: 0 10px 40px rgba(220, 53, 69, 0.5);
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    animation: criticalAlertBounce 0.5s ease-out;
+}
+
+.critical-alert-icon {
+    font-size: 3rem;
+    animation: criticalIconPulse 1s ease-in-out infinite;
+}
+
+.critical-alert-text h4 {
+    margin: 0 0 0.5rem 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+}
+
+.critical-alert-text p {
+    margin: 0;
+    font-size: 1rem;
+    opacity: 0.9;
+}
+
+.critical-alert-actions {
+    flex-shrink: 0;
+}
+
+/* アニメーション定義 */
+@keyframes alertPulse {
+    0%, 100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(1.05);
+        opacity: 0.9;
+    }
+}
+
+@keyframes criticalPulse {
+    0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 20px rgba(220, 53, 69, 0.5);
+    }
+    50% {
+        transform: scale(1.1);
+        box-shadow: 0 0 30px rgba(220, 53, 69, 0.8);
+    }
+}
+
+@keyframes statusChange {
+    0% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.2);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+@keyframes cardHighlight {
+    0% {
+        background-color: transparent;
+    }
+    50% {
+        background-color: rgba(0, 123, 255, 0.1);
+    }
+    100% {
+        background-color: transparent;
+    }
+}
+
+@keyframes pulseDanger {
+    0%, 100% {
+        box-shadow: 0 0 5px rgba(220, 53, 69, 0.5);
+    }
+    50% {
+        box-shadow: 0 0 15px rgba(220, 53, 69, 0.8);
+    }
+}
+
+@keyframes pulseWarning {
+    0%, 100% {
+        box-shadow: 0 0 5px rgba(255, 193, 7, 0.5);
+    }
+    50% {
+        box-shadow: 0 0 15px rgba(255, 193, 7, 0.8);
+    }
+}
+
+@keyframes newProblemAlert {
+    0% {
+        transform: scale(1);
+        border-color: transparent;
+    }
+    25% {
+        transform: scale(1.02);
+        border-color: #dc3545;
+    }
+    50% {
+        transform: scale(1);
+        border-color: #dc3545;
+    }
+    75% {
+        transform: scale(1.02);
+        border-color: #dc3545;
+    }
+    100% {
+        transform: scale(1);
+        border-color: transparent;
+    }
+}
+
+@keyframes problemResolved {
+    0% {
+        transform: scale(1);
+        border-color: transparent;
+    }
+    50% {
+        transform: scale(1.05);
+        border-color: #28a745;
+    }
+    100% {
+        transform: scale(1);
+        border-color: transparent;
+    }
+}
+
+@keyframes successPop {
+    0% {
+        transform: translate(-50%, -50%) scale(0);
+        opacity: 0;
+    }
+    50% {
+        transform: translate(-50%, -50%) scale(1.2);
+        opacity: 1;
+    }
+    100% {
+        transform: translate(-50%, -50%) scale(0);
+        opacity: 0;
+    }
+}
+
+@keyframes shimmer {
+    0% {
+        left: -100%;
+    }
+    100% {
+        left: 100%;
+    }
+}
+
+@keyframes slideInDown {
+    from {
+        opacity: 0;
+        transform: translateY(-30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes criticalAlertBounce {
+    0% {
+        transform: scale(0.3);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(1.05);
+    }
+    70% {
+        transform: scale(0.9);
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+@keyframes criticalIconPulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.1);
+    }
+}
+
+/* レスポンシブ対応 */
+@media (max-width: 767px) {
+    .detailed-alert {
+        margin: 0 0.5rem 0.5rem;
+    }
+    
+    .detailed-alert-content {
+        padding: 1rem;
+        gap: 0.75rem;
+    }
+    
+    .alert-icon {
+        width: 40px;
+        height: 40px;
+        font-size: 1.2rem;
+    }
+    
+    .alert-title {
+        font-size: 1rem;
+    }
+    
+    .alert-description {
+        font-size: 0.9rem;
+    }
+    
+    .critical-alert-content {
+        padding: 1.5rem;
+        gap: 1rem;
+        flex-direction: column;
+        text-align: center;
+    }
+    
+    .critical-alert-icon {
+        font-size: 2.5rem;
+    }
+    
+    .services-tags {
+        gap: 0.25rem;
+    }
+    
+    .affected-service {
+        font-size: 0.75rem;
+        padding: 0.2rem 0.4rem;
+    }
+}
+
+/* 動きを減らす設定 */
+@media (prefers-reduced-motion: reduce) {
+    .alert-summary,
+    .status-changing,
+    .pulse-danger,
+    .pulse-warning,
+    .new-problem,
+    .problem-resolved,
+    .success-overlay,
+    .shimmer-overlay,
+    .critical-alert-content,
+    .critical-alert-icon {
+        animation: none !important;
+    }
+    
+    .detailed-alert {
+        animation: none !important;
+    }
+    
+    .critical-alert-overlay {
+        transition: none !important;
+    }
+}
+
+/* 高コントラストモード対応 */
+@media (prefers-contrast: high) {
+    .alert-summary {
+        border: 2px solid;
+        font-weight: 700;
+    }
+    
+    .detailed-alert {
+        border: 3px solid;
+        border-left-width: 8px;
+    }
+    
+    .affected-service {
+        border: 1px solid rgba(255, 255, 255, 0.5);
+        font-weight: 600;
+    }
+    
+    .critical-alert-content {
+        border: 3px solid white;
+    }
+}
+
+/* ダークモード対応 */
+@media (prefers-color-scheme: dark) {
+    .detailed-alert.alert-medium {
+        color: #212529;
+    }
+    
+    .shimmer-overlay {
+        background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(255, 255, 255, 0.1),
+            transparent
+        );
+    }
+    
+    .critical-alert-overlay {
+        background: rgba(0, 0, 0, 0.9);
+    }
+}
