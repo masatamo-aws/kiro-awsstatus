@@ -14,6 +14,7 @@ graph TB
     
     subgraph "プレゼンテーション層"
         APP[AWSRegionStatusMonitor]
+        TM[ThemeManager]
         RS[RegionSelector]
         SSD[ServiceStatusDisplay]
         SCF[ServiceCategoryFilter]
@@ -39,6 +40,7 @@ graph TB
     RES --> RLM
     A11Y --> APP
     
+    APP --> TM
     APP --> RS
     APP --> SSD
     APP --> SCF
@@ -131,6 +133,8 @@ graph TB
     end
     
     subgraph "UI Components"
+        TM[ThemeManager<br/>- テーマ管理<br/>- ダーク・ライト切り替え<br/>- 設定保存]
+        
         RS[RegionSelector<br/>- リージョン選択<br/>- ドロップダウンUI<br/>- 選択状態管理]
         
         SSD[ServiceStatusDisplay<br/>- サービス一覧表示<br/>- ステータス色分け<br/>- カード形式レイアウト]
@@ -146,6 +150,7 @@ graph TB
         RLM[ResponsiveLayoutManager<br/>- レイアウト検出<br/>- 画面向き対応<br/>- タッチ最適化]
     end
     
+    APP --> TM
     APP --> RS
     APP --> SSD
     APP --> SCF
@@ -322,6 +327,73 @@ graph TB
     CACHE_STORE --> TTL
     CACHE_STORE --> LRU
     CACHE_STORE --> SIZE
+```
+
+### テーマ管理システム
+
+#### ThemeManager アーキテクチャ
+```mermaid
+graph TB
+    subgraph "ThemeManager Core"
+        TM[ThemeManager Controller]
+        DETECT[Theme Detection<br/>- システム設定検出<br/>- 保存済み設定読み込み<br/>- デフォルト値設定]
+        APPLY[Theme Application<br/>- CSS変数更新<br/>- DOM属性設定<br/>- アニメーション制御]
+    end
+    
+    subgraph "Theme Sources"
+        SYSTEM[System Preference<br/>- prefers-color-scheme<br/>- OS設定連動<br/>- 動的監視]
+        STORAGE[Local Storage<br/>- ユーザー選択保存<br/>- 設定永続化<br/>- セッション管理]
+        DEFAULT[Default Theme<br/>- フォールバック値<br/>- 初期設定<br/>- エラー時復旧]
+    end
+    
+    subgraph "UI Integration"
+        TOGGLE[Theme Toggle UI<br/>- ラジオボタン<br/>- アイコン表示<br/>- 状態同期]
+        ANNOUNCE[Accessibility<br/>- aria-live通知<br/>- スクリーンリーダー<br/>- 音声アナウンス]
+        ANIMATION[Smooth Transition<br/>- CSS Transition<br/>- 0.3秒アニメーション<br/>- 全要素対応]
+    end
+    
+    TM --> DETECT
+    TM --> APPLY
+    DETECT --> SYSTEM
+    DETECT --> STORAGE
+    DETECT --> DEFAULT
+    APPLY --> TOGGLE
+    APPLY --> ANNOUNCE
+    APPLY --> ANIMATION
+```
+
+#### ダークモード色彩システム
+```mermaid
+graph LR
+    subgraph "Light Mode Colors"
+        L_BG[Background: #f8f9fa]
+        L_SURFACE[Surface: #ffffff]
+        L_TEXT[Text: #212529]
+        L_BORDER[Border: #dee2e6]
+    end
+    
+    subgraph "Dark Mode Colors"
+        D_BG[Background: #212529]
+        D_SURFACE[Surface: #343a40]
+        D_TEXT[Text: #f8f9fa]
+        D_BORDER[Border: #495057]
+    end
+    
+    subgraph "CSS Variables"
+        VAR_BG[--bg-body]
+        VAR_SURFACE[--bg-surface]
+        VAR_TEXT[--text-primary]
+        VAR_BORDER[--border-color]
+    end
+    
+    L_BG --> VAR_BG
+    D_BG --> VAR_BG
+    L_SURFACE --> VAR_SURFACE
+    D_SURFACE --> VAR_SURFACE
+    L_TEXT --> VAR_TEXT
+    D_TEXT --> VAR_TEXT
+    L_BORDER --> VAR_BORDER
+    D_BORDER --> VAR_BORDER
 ```
 
 ## 技術アーキテクチャ

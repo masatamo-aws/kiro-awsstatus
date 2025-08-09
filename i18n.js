@@ -35,6 +35,14 @@ class I18nManager {
                 'app.save': '保存',
                 'app.reset': 'リセット',
 
+                // テーマ
+                'theme.light': 'ライトモード',
+                'theme.dark': 'ダークモード',
+                'theme.toggle': 'テーマ切り替え',
+                'theme.switched.light': 'ライトモードに切り替えました',
+                'theme.switched.dark': 'ダークモードに切り替えました',
+                'theme.auto': '自動（システム設定に従う）',
+
                 // リージョン
                 'region.select': 'リージョン選択',
                 'region.tokyo': '東京',

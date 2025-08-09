@@ -2,7 +2,7 @@
 
 ## Overview
 
-AWS東京・大阪・台湾リージョンのサービスステータス監視アプリケーションは、フロントエンドのみで動作するSPA（Single Page Application）として設計します。AWS Health APIは有料サポートプランが必要なため、代替として公開されているAWS Status Pageの情報を活用し、モックデータと組み合わせてリアルタイム監視機能を提供します。
+AWS複数リージョンのサービスステータス監視アプリケーションは、フロントエンドのみで動作するSPA（Single Page Application）として設計します。10のAWSリージョンに対応し、カテゴリフィルター機能、ダークモード対応、アラート機能を提供する包括的な監視ソリューションです。
 
 ## Architecture
 
@@ -12,59 +12,84 @@ AWS東京・大阪・台湾リージョンのサービスステータス監視�
 │   Web Browser   │    │   Static Files   │    │  External APIs  │
 │                 │◄──►│                  │◄──►│                 │
 │  - HTML/CSS/JS  │    │  - index.html    │    │ - AWS Status    │
-│  - Bootstrap UI │    │  - app.js        │    │ - Mock Data     │
+│  - Bootstrap UI │    │  - working.js    │    │ - Mock Data     │
 │  - Responsive   │    │  - style.css     │    │ - Local Storage │
+│  - Dark Mode    │    │  - i18n.js       │    │ - Theme Storage │
 └─────────────────┘    └──────────────────┘    └─────────────────┘
 ```
 
 ### データフロー
 1. **初期化**: アプリケーション起動時にデフォルトリージョン（東京）のデータを読み込み
 2. **リージョン切り替え**: ユーザーがリージョンを選択すると該当データを取得・表示
-3. **自動更新**: 5分間隔でバックグラウンド更新を実行
-4. **手動更新**: ユーザーが更新ボタンをクリックで即座に更新
+3. **カテゴリフィルター**: 選択されたカテゴリのサービスのみ表示
+4. **自動更新**: 5分間隔でバックグラウンド更新を実行
+5. **手動更新**: ユーザーが更新ボタンをクリックで即座に更新
+6. **テーマ管理**: ライト・ダークモードの切り替えと設定保存
 
 ## Components and Interfaces
 
-### 1. RegionSelector Component
-**責任**: リージョン選択UI
+### 1. ThemeManager Component
+**責任**: ダークモード・ライトモード管理
+```javascript
+class ThemeManager {
+  - currentTheme: string
+  + init(): void
+  + applyTheme(theme: string): void
+  + toggleTheme(theme: string): void
+  + getStoredTheme(): string
+  + getPreferredTheme(): string
+  + setupEventListeners(): void
+}
+```
+
+### 2. RegionSelector Component
+**責任**: リージョン選択UI（10リージョン対応）
 ```javascript
 class RegionSelector {
   - currentRegion: string
   - regions: Array<Region>
   + selectRegion(regionId: string): void
   + getCurrentRegion(): Region
+  + render(): void
+  + setupEventListeners(): void
+  + setupKeyboardNavigation(): void
 }
 ```
 
-### 2. ServiceStatusDisplay Component
+### 3. ServiceStatusDisplay Component
 **責任**: サービスステータス表示（カテゴリ別グループ化）
 ```javascript
 class ServiceStatusDisplay {
   - services: Array<Service>
-  - statusContainer: HTMLElement
-  - categoryFilter: string
-  + renderServices(services: Array<Service>): void
+  - filteredServices: Array<Service>
+  - currentCategory: string
+  + renderServices(services: Array<Service>, filterCategory?: string): void
   + renderServicesByCategory(services: Array<Service>): void
-  + updateServiceStatus(serviceId: string, status: ServiceStatus): void
-  + getStatusBadgeClass(status: string): string
   + filterByCategory(category: string): void
-  + getServicesByRegion(regionId: string): Array<Service>
+  + createServiceCard(service: Service): string
+  + showLoading(): void
+  + hideLoading(): void
+  + showError(message: string): void
 }
 ```
 
-### 3. IncidentHistory Component
-**責任**: 障害・メンテナンス履歴表示
+### 4. ServiceCategoryFilter Component
+**責任**: サービスカテゴリフィルタリング
 ```javascript
-class IncidentHistory {
-  - incidents: Array<Incident>
-  - incidentsContainer: HTMLElement
-  + renderIncidents(incidents: Array<Incident>): void
-  + filterIncidentsByRegion(regionId: string): Array<Incident>
+class ServiceCategoryFilter {
+  - activeCategory: string
+  - services: Array<Service>
+  + updateServices(services: Array<Service>): void
+  + render(): void
+  + setActiveCategory(category: string): void
+  + getActiveCategory(): string
+  + clearFilter(): void
+  + setupEventListeners(): void
 }
 ```
 
-### 4. DataService
-**責任**: データ取得・管理（全サービス対応）
+### 5. DataService
+**責任**: データ取得・管理（全リージョン・全サービス対応）
 ```javascript
 class DataService {
   - cache: Map<string, any>
@@ -74,33 +99,46 @@ class DataService {
   + fetchServicesByCategory(regionId: string, category: string): Promise<Array<Service>>
   + fetchIncidents(regionId: string): Promise<Array<Incident>>
   + getAvailableServicesForRegion(regionId: string): Array<string>
+  + generateMockServiceData(regionId: string): Array<Service>
+  + generateMockIncidentData(regionId: string): Array<Incident>
   + getCachedData(key: string): any
   + setCachedData(key: string, data: any): void
-  + isServiceAvailableInRegion(serviceId: string, regionId: string): boolean
+  + isCacheValid(key: string): boolean
 }
 ```
 
-### 5. AutoRefreshManager
-**責任**: 自動更新制御
+### 6. AWSRegionStatusMonitor (Main Application)
+**責任**: 全コンポーネントの統合・管理
 ```javascript
-class AutoRefreshManager {
-  - intervalId: number
-  - refreshInterval: number = 300000 // 5分
-  + startAutoRefresh(): void
-  + stopAutoRefresh(): void
-  + manualRefresh(): Promise<void>
+class AWSRegionStatusMonitor {
+  - themeManager: ThemeManager
+  - regionSelector: RegionSelector
+  - serviceDisplay: ServiceStatusDisplay
+  - categoryFilter: ServiceCategoryFilter
+  - dataService: DataService
+  - currentRegion: string
+  + init(): Promise<void>
+  + initializeComponents(): void
+  + loadInitialData(): Promise<void>
+  + onRegionChange(regionId: string): Promise<void>
+  + onCategoryChange(category: string): void
+  + loadRegionData(regionId: string): Promise<void>
+  + updateAlertSummary(services: Array<Service>): void
+  + showAlertBanner(degradedServices, outageServices, limitedServices): void
 }
 ```
 
 ## Data Models
 
-### Region Model
+### Region Model (10リージョン対応)
 ```javascript
 interface Region {
-  id: string;           // 'ap-northeast-1', 'ap-northeast-3', 'ap-northeast-4'
-  name: string;         // '東京', '大阪', '台湾'
+  id: string;           // 'ap-northeast-1', 'us-east-1', etc.
+  name: string;         // '東京', 'バージニア北部', etc.
   displayName: string;  // 'アジアパシフィック (東京)'
-  timezone: string;     // 'Asia/Tokyo'
+  regionCode: string;   // 'ap-northeast-1'
+  timezone: string;     // 'Asia/Tokyo', 'America/New_York'
+  flag: string;         // '🇯🇵', '🇺🇸'
 }
 ```
 
@@ -110,17 +148,42 @@ interface Service {
   id: string;           // 'ec2', 's3', 'rds', etc.
   name: string;         // 'Amazon EC2'
   displayName: string;  // 'Elastic Compute Cloud'
+  category: string;     // 'Compute', 'Storage', 'Database'
+  icon: string;         // 'fas fa-server'
   status: ServiceStatus;
   region: string;
   lastUpdated: Date;
-  description?: string;
+  availability: string; // 'available', 'limited', 'unavailable'
 }
 
 enum ServiceStatus {
   OPERATIONAL = 'operational',    // 正常
   DEGRADED = 'degraded',         // 性能低下
-  OUTAGE = 'outage'              // 障害発生
+  OUTAGE = 'outage',             // 障害発生
+  LIMITED = 'limited'            // 制限付き
 }
+```
+
+### Category Model
+```javascript
+interface Category {
+  id: string;           // 'Compute', 'Storage', etc.
+  name: string;         // 'コンピューティング', 'ストレージ'
+  icon: string;         // 'fas fa-microchip'
+}
+
+const CATEGORIES = {
+  'Compute': { name: 'コンピューティング', icon: 'fas fa-microchip' },
+  'Storage': { name: 'ストレージ', icon: 'fas fa-hdd' },
+  'Database': { name: 'データベース', icon: 'fas fa-database' },
+  'Networking': { name: 'ネットワーキング', icon: 'fas fa-network-wired' },
+  'Security': { name: 'セキュリティ', icon: 'fas fa-shield-alt' },
+  'Management': { name: '管理・監視', icon: 'fas fa-chart-bar' },
+  'Integration': { name: 'アプリケーション統合', icon: 'fas fa-plug' },
+  'Analytics': { name: 'アナリティクス', icon: 'fas fa-chart-pie' },
+  'ML': { name: '機械学習', icon: 'fas fa-brain' },
+  'DevTools': { name: '開発者ツール', icon: 'fas fa-code' }
+};
 ```
 
 ### Incident Model
@@ -171,6 +234,7 @@ class ErrorHandler {
   + showError(message: string, type: 'warning' | 'error'): void
   + showNetworkError(): void
   + showDataError(): void
+  + showGlobalError(message: string): void
   + clearErrors(): void
 }
 ```
@@ -186,6 +250,9 @@ class ErrorHandler {
 - **Cypress**: E2Eテスト
 - **シナリオ**:
   - リージョン切り替え動作
+  - カテゴリフィルター機能
+  - テーマ切り替え機能
+  - アラート表示機能
   - 自動更新機能
   - レスポンシブデザイン
   - エラーハンドリング
@@ -203,98 +270,28 @@ class ErrorHandler {
 
 ## Implementation Details
 
-### 1. 対象AWSサービス（全サービス対応）
-```javascript
-const AWS_SERVICES = [
-  // Compute
-  { id: 'ec2', name: 'Amazon EC2', displayName: 'Elastic Compute Cloud', category: 'Compute' },
-  { id: 'lambda', name: 'AWS Lambda', displayName: 'Serverless Computing', category: 'Compute' },
-  { id: 'ecs', name: 'Amazon ECS', displayName: 'Elastic Container Service', category: 'Compute' },
-  { id: 'eks', name: 'Amazon EKS', displayName: 'Elastic Kubernetes Service', category: 'Compute' },
-  { id: 'batch', name: 'AWS Batch', displayName: 'Batch Computing', category: 'Compute' },
-  { id: 'fargate', name: 'AWS Fargate', displayName: 'Serverless Containers', category: 'Compute' },
-  
-  // Storage
-  { id: 's3', name: 'Amazon S3', displayName: 'Simple Storage Service', category: 'Storage' },
-  { id: 'ebs', name: 'Amazon EBS', displayName: 'Elastic Block Store', category: 'Storage' },
-  { id: 'efs', name: 'Amazon EFS', displayName: 'Elastic File System', category: 'Storage' },
-  { id: 'fsx', name: 'Amazon FSx', displayName: 'Fully Managed File Systems', category: 'Storage' },
-  
-  // Database
-  { id: 'rds', name: 'Amazon RDS', displayName: 'Relational Database Service', category: 'Database' },
-  { id: 'dynamodb', name: 'Amazon DynamoDB', displayName: 'NoSQL Database', category: 'Database' },
-  { id: 'elasticache', name: 'Amazon ElastiCache', displayName: 'In-Memory Caching', category: 'Database' },
-  { id: 'redshift', name: 'Amazon Redshift', displayName: 'Data Warehouse', category: 'Database' },
-  { id: 'aurora', name: 'Amazon Aurora', displayName: 'MySQL and PostgreSQL Compatible', category: 'Database' },
-  
-  // Networking
-  { id: 'vpc', name: 'Amazon VPC', displayName: 'Virtual Private Cloud', category: 'Networking' },
-  { id: 'cloudfront', name: 'Amazon CloudFront', displayName: 'Content Delivery Network', category: 'Networking' },
-  { id: 'route53', name: 'Amazon Route 53', displayName: 'DNS Web Service', category: 'Networking' },
-  { id: 'elb', name: 'Elastic Load Balancing', displayName: 'Load Balancer', category: 'Networking' },
-  { id: 'apigateway', name: 'AWS API Gateway', displayName: 'API Management', category: 'Networking' },
-  
-  // Security & Identity
-  { id: 'iam', name: 'AWS IAM', displayName: 'Identity and Access Management', category: 'Security' },
-  { id: 'cognito', name: 'Amazon Cognito', displayName: 'User Identity and Data Sync', category: 'Security' },
-  { id: 'kms', name: 'AWS KMS', displayName: 'Key Management Service', category: 'Security' },
-  { id: 'secrets-manager', name: 'AWS Secrets Manager', displayName: 'Secrets Management', category: 'Security' },
-  
-  // Monitoring & Management
-  { id: 'cloudwatch', name: 'Amazon CloudWatch', displayName: 'Monitoring & Observability', category: 'Management' },
-  { id: 'cloudtrail', name: 'AWS CloudTrail', displayName: 'API Logging', category: 'Management' },
-  { id: 'config', name: 'AWS Config', displayName: 'Configuration Management', category: 'Management' },
-  { id: 'systems-manager', name: 'AWS Systems Manager', displayName: 'Operations Management', category: 'Management' },
-  
-  // Application Integration
-  { id: 'sns', name: 'Amazon SNS', displayName: 'Simple Notification Service', category: 'Integration' },
-  { id: 'sqs', name: 'Amazon SQS', displayName: 'Simple Queue Service', category: 'Integration' },
-  { id: 'eventbridge', name: 'Amazon EventBridge', displayName: 'Event Bus', category: 'Integration' },
-  { id: 'step-functions', name: 'AWS Step Functions', displayName: 'Serverless Workflow', category: 'Integration' },
-  
-  // Analytics
-  { id: 'kinesis', name: 'Amazon Kinesis', displayName: 'Real-time Data Streaming', category: 'Analytics' },
-  { id: 'athena', name: 'Amazon Athena', displayName: 'Interactive Query Service', category: 'Analytics' },
-  { id: 'glue', name: 'AWS Glue', displayName: 'ETL Service', category: 'Analytics' },
-  
-  // Machine Learning
-  { id: 'sagemaker', name: 'Amazon SageMaker', displayName: 'Machine Learning Platform', category: 'ML' },
-  { id: 'bedrock', name: 'Amazon Bedrock', displayName: 'Generative AI Service', category: 'ML' },
-  { id: 'rekognition', name: 'Amazon Rekognition', displayName: 'Image and Video Analysis', category: 'ML' },
-  
-  // Developer Tools
-  { id: 'codecommit', name: 'AWS CodeCommit', displayName: 'Source Control', category: 'DevTools' },
-  { id: 'codebuild', name: 'AWS CodeBuild', displayName: 'Build Service', category: 'DevTools' },
-  { id: 'codedeploy', name: 'AWS CodeDeploy', displayName: 'Deployment Service', category: 'DevTools' },
-  { id: 'codepipeline', name: 'AWS CodePipeline', displayName: 'CI/CD Pipeline', category: 'DevTools' }
-];
-```
-
-### 2. リージョン設定
+### 1. 対象AWSリージョン（10リージョン）
 ```javascript
 const REGIONS = [
-  {
-    id: 'ap-northeast-1',
-    name: '東京',
-    displayName: 'アジアパシフィック (東京)',
-    timezone: 'Asia/Tokyo'
-  },
-  {
-    id: 'ap-northeast-3',
-    name: '大阪',
-    displayName: 'アジアパシフィック (大阪)',
-    timezone: 'Asia/Tokyo'
-  },
-  {
-    id: 'ap-northeast-4',
-    name: '台湾',
-    displayName: 'アジアパシフィック (台湾)',
-    timezone: 'Asia/Taipei'
-  }
+  // 主要リージョン（日本）
+  { id: 'ap-northeast-1', name: '東京', displayName: 'アジアパシフィック (東京)', regionCode: 'ap-northeast-1', timezone: 'Asia/Tokyo', flag: '🇯🇵' },
+  { id: 'ap-northeast-3', name: '大阪', displayName: 'アジアパシフィック (大阪)', regionCode: 'ap-northeast-3', timezone: 'Asia/Tokyo', flag: '🇯🇵' },
+  
+  // 米国
+  { id: 'us-east-1', name: 'バージニア北部', displayName: '米国東部 (バージニア北部)', regionCode: 'us-east-1', timezone: 'America/New_York', flag: '🇺🇸' },
+  { id: 'us-east-2', name: 'オハイオ', displayName: '米国東部 (オハイオ)', regionCode: 'us-east-2', timezone: 'America/New_York', flag: '🇺🇸' },
+  { id: 'us-west-1', name: 'カリフォルニア北部', displayName: '米国西部 (カリフォルニア北部)', regionCode: 'us-west-1', timezone: 'America/Los_Angeles', flag: '🇺🇸' },
+  { id: 'us-west-2', name: 'オレゴン', displayName: '米国西部 (オレゴン)', regionCode: 'us-west-2', timezone: 'America/Los_Angeles', flag: '🇺🇸' },
+  
+  // その他のアジアパシフィック
+  { id: 'ap-northeast-2', name: 'ソウル', displayName: 'アジアパシフィック (ソウル)', regionCode: 'ap-northeast-2', timezone: 'Asia/Seoul', flag: '🇰🇷' },
+  { id: 'ap-east-1', name: '香港', displayName: 'アジアパシフィック (香港)', regionCode: 'ap-east-1', timezone: 'Asia/Hong_Kong', flag: '🇭🇰' },
+  { id: 'ap-east-2', name: '台湾', displayName: 'アジアパシフィック (台湾)', regionCode: 'ap-east-2', timezone: 'Asia/Taipei', flag: '🇹🇼' },
+  { id: 'ap-southeast-1', name: 'シンガポール', displayName: 'アジアパシフィック (シンガポール)', regionCode: 'ap-southeast-1', timezone: 'Asia/Singapore', flag: '🇸🇬' }
 ];
 ```
 
-### 3. レスポンシブブレークポイント・レイアウト設計
+### 2. レスポンシブブレークポイント・レイアウト設計
 ```css
 /* ブレークポイント定義 */
 :root {
@@ -305,141 +302,152 @@ const REGIONS = [
   --breakpoint-xxl: 1400px; /* 大型デスクトップ */
 }
 
-/* レイアウト設計 */
-/* デスクトップ（> 992px）: 3カラムレイアウト */
-@media (min-width: 992px) {
-  .layout-desktop {
-    display: grid;
-    grid-template-columns: 300px 1fr 400px;
-    grid-template-areas: 
-      "sidebar main incidents";
-    gap: 20px;
-  }
-}
-
-/* タブレット（768px - 991px）: 2カラムレイアウト */
-@media (min-width: 768px) and (max-width: 991px) {
-  .layout-tablet {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-areas: 
-      "sidebar main"
-      "incidents incidents";
-    gap: 15px;
-  }
-}
-
-/* スマートフォン（< 768px）: 1カラムレイアウト */
-@media (max-width: 767px) {
-  .layout-mobile {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  
-  /* タッチフレンドリーなボタンサイズ */
-  .btn-touch {
-    min-height: 44px;
-    min-width: 44px;
-    padding: 12px 16px;
-  }
-  
-  /* サービス一覧をカード形式で表示 */
-  .service-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-}
-
-/* 横向きスマートフォン対応 */
-@media (max-width: 767px) and (orientation: landscape) {
-  .service-grid {
-    grid-template-columns: 1fr 1fr;
-  }
+/* ダークモード対応 */
+[data-theme="dark"] {
+  --status-operational: #20c997;
+  --status-degraded: #ffc107;
+  --status-outage: #dc3545;
+  --status-limited: #20c997;
+  --bg-primary: #0d6efd;
+  --text-primary: #f8f9fa;
+  --text-secondary: #adb5bd;
+  --border-color: #495057;
+  --bg-body: #212529;
+  --bg-surface: #343a40;
 }
 ```
 
-### 4. カラーパレット
+### 3. カテゴリフィルター設計
 ```css
-:root {
-  --status-operational: #28a745;  /* 緑 - 正常 */
-  --status-degraded: #ffc107;     /* 黄 - 性能低下 */
-  --status-outage: #dc3545;       /* 赤 - 障害 */
-  --bg-primary: #007bff;          /* プライマリ背景 */
-  --text-primary: #212529;        /* メインテキスト */
-  --text-secondary: #6c757d;      /* セカンダリテキスト */
+.category-filter {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 15px;
+  margin-bottom: 20px;
+}
+
+.category-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.category-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-radius: 20px;
+  font-size: 0.85em;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.category-tab.active {
+  background: var(--bg-primary);
+  color: white;
+  border-color: var(--bg-primary);
 }
 ```
 
-### 5. データ更新戦略
-- **初回読み込み**: アプリ起動時に全リージョンのデータを並行取得
-- **リージョン切り替え**: 既にキャッシュがある場合は即座に表示、なければ取得
-- **自動更新**: 現在表示中のリージョンのみ更新
-- **キャッシュ有効期限**: 5分間
-### 6.
- ResponsiveLayoutManager
-**責任**: レスポンシブレイアウト制御
-```javascript
-class ResponsiveLayoutManager {
-  - currentBreakpoint: string
-  - layoutContainer: HTMLElement
-  + detectBreakpoint(): string
-  + applyLayout(breakpoint: string): void
-  + handleOrientationChange(): void
-  + optimizeForTouch(): void
-  + setupResizeListener(): void
+### 4. アラートバナー設計
+```css
+.alert-banner {
+  margin: 0;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+}
+
+.alert-banner.alert-warning {
+  background-color: #ffc107 !important;
+  border-color: #ffc107 !important;
+  color: #000000 !important;
+}
+
+.alert-banner.alert-danger {
+  background-color: #dc3545 !important;
+  border-color: #dc3545 !important;
+  color: #ffffff !important;
 }
 ```
 
-### 7. ServiceCategoryFilter
-**責任**: サービスカテゴリフィルタリング
-```javascript
-class ServiceCategoryFilter {
-  - categories: Array<string>
-  - activeCategory: string
-  - filterContainer: HTMLElement
-  + renderCategoryTabs(): void
-  + filterServices(category: string): void
-  + getServiceCountByCategory(category: string): number
-  + resetFilter(): void
-}
-```
-
-## Regional Service Availability
-
-### リージョン別サービス対応表
+### 5. Regional Service Availability（10リージョン対応）
 ```javascript
 const REGION_SERVICE_AVAILABILITY = {
+  // アジアパシフィック
   'ap-northeast-1': { // 東京
-    available: ['ec2', 's3', 'rds', 'lambda', 'cloudfront', 'dynamodb', 'ecs', 'eks', 
-               'batch', 'fargate', 'ebs', 'efs', 'fsx', 'elasticache', 'redshift', 'aurora',
-               'vpc', 'route53', 'elb', 'apigateway', 'iam', 'cognito', 'kms', 'secrets-manager',
-               'cloudwatch', 'cloudtrail', 'config', 'systems-manager', 'sns', 'sqs', 
-               'eventbridge', 'step-functions', 'kinesis', 'athena', 'glue', 'sagemaker',
-               'bedrock', 'rekognition', 'codecommit', 'codebuild', 'codedeploy', 'codepipeline'],
-    limited: [], // 制限付きで利用可能
-    unavailable: [] // 利用不可
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam', 'cloudwatch', 'sns'],
+    limited: [],
+    unavailable: []
+  },
+  'ap-northeast-2': { // ソウル
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam', 'cloudwatch', 'sns'],
+    limited: [],
+    unavailable: []
   },
   'ap-northeast-3': { // 大阪
-    available: ['ec2', 's3', 'rds', 'lambda', 'dynamodb', 'ecs', 'fargate', 'ebs', 'efs',
-               'elasticache', 'vpc', 'elb', 'iam', 'kms', 'cloudwatch', 'cloudtrail', 
-               'sns', 'sqs', 'kinesis'],
-    limited: ['eks', 'redshift', 'aurora', 'sagemaker'], // 一部機能制限
-    unavailable: ['batch', 'fsx', 'route53', 'apigateway', 'cognito', 'secrets-manager',
-                 'config', 'systems-manager', 'eventbridge', 'step-functions', 'athena', 
-                 'glue', 'bedrock', 'rekognition', 'codecommit', 'codebuild', 'codedeploy', 
-                 'codepipeline']
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam', 'cloudwatch'],
+    limited: ['sns'],
+    unavailable: []
   },
-  'ap-northeast-4': { // 台湾
-    available: ['ec2', 's3', 'rds', 'lambda', 'dynamodb', 'ecs', 'fargate', 'ebs',
-               'vpc', 'elb', 'iam', 'kms', 'cloudwatch', 'sns', 'sqs'],
-    limited: ['elasticache', 'cloudtrail'], // 一部機能制限
-    unavailable: ['eks', 'batch', 'efs', 'fsx', 'redshift', 'aurora', 'cloudfront',
-                 'route53', 'apigateway', 'cognito', 'secrets-manager', 'config',
-                 'systems-manager', 'eventbridge', 'step-functions', 'kinesis', 'athena',
-                 'glue', 'sagemaker', 'bedrock', 'rekognition', 'codecommit', 'codebuild',
-                 'codedeploy', 'codepipeline']
+  'ap-east-1': { // 香港
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam', 'cloudwatch'],
+    limited: ['sns'],
+    unavailable: []
+  },
+  'ap-east-2': { // 台湾
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam'],
+    limited: ['cloudwatch'],
+    unavailable: ['sns']
+  },
+  'ap-southeast-1': { // シンガポール
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam', 'cloudwatch', 'sns'],
+    limited: [],
+    unavailable: []
+  },
+  
+  // 米国
+  'us-east-1': { // バージニア北部
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam', 'cloudwatch', 'sns'],
+    limited: [],
+    unavailable: []
+  },
+  'us-east-2': { // オハイオ
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam', 'cloudwatch', 'sns'],
+    limited: [],
+    unavailable: []
+  },
+  'us-west-1': { // カリフォルニア北部
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam', 'cloudwatch'],
+    limited: ['sns'],
+    unavailable: []
+  },
+  'us-west-2': { // オレゴン
+    available: ['ec2', 's3', 'rds', 'lambda', 'vpc', 'iam', 'cloudwatch', 'sns'],
+    limited: [],
+    unavailable: []
   }
 };
 ```
+
+### 6. データ更新戦略
+- **初回読み込み**: アプリ起動時にデフォルトリージョン（東京）のデータを読み込み
+- **リージョン切り替え**: 既にキャッシュがある場合は即座に表示、なければ取得
+- **カテゴリフィルター**: クライアントサイドでフィルタリング処理
+- **自動更新**: 現在表示中のリージョンのみ更新
+- **キャッシュ有効期限**: 5分間
+- **テーマ保存**: LocalStorageにテーマ設定を永続化
+
+### 7. パフォーマンス最適化
+- **遅延読み込み**: 非表示リージョンのデータは必要時に読み込み
+- **仮想スクロール**: 大量のサービス一覧表示時の最適化
+- **デバウンス**: リージョン切り替え時の連続リクエスト防止
+- **メモ化**: 計算結果のキャッシュ
+- **CSS最適化**: Critical CSSの分離とレンダリング最適化

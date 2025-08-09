@@ -233,32 +233,204 @@ const INCIDENT_STATUS_CONFIG = {
     }
 };
 
-// ユーティリティ関数
-const DataUtils = {
-    // リージョンIDからリージョン情報を取得
-    getRegionById(regionId) {
-        return REGIONS.find(region => region.id === regionId);
-    },
-
-    // サービスIDからサービス情報を取得
-    getServiceById(serviceId) {
+// 古いDataUtilsオブジェクトは削除済み - クラス版を使用
+/**
+ * DataUtilsクラス
+ * データ操作のユーティリティメソッドを提供
+ */
+class DataUtils {
+    /**
+     * サービスIDからサービス情報を取得
+     */
+    static getServiceById(serviceId) {
         return AWS_SERVICES.find(service => service.id === serviceId);
-    },
+    }
 
-    // リージョンで利用可能なサービス一覧を取得
-    getAvailableServicesForRegion(regionId) {
-        const availability = REGION_SERVICE_AVAILABILITY[regionId];
-        if (!availability) return [];
-        
-        return {
-            available: availability.available || [],
-            limited: availability.limited || [],
-            unavailable: availability.unavailable || []
+    /**
+     * リージョンIDからリージョン情報を取得
+     */
+    static getRegionById(regionId) {
+        return REGIONS.find(region => region.id === regionId);
+    }
+
+    /**
+     * 指定リージョンで利用可能なサービスを取得
+     */
+    static getAvailableServicesForRegion(regionId) {
+        return REGION_SERVICE_AVAILABILITY[regionId] || {
+            available: [],
+            limited: [],
+            unavailable: []
         };
-    },
+    }
 
-    // カテゴリ別にサービスをグループ化
-    getServicesByCategory(regionId, category = null) {
+    /**
+     * 現在のJST時刻を取得
+     */
+    static getCurrentJSTTime() {
+        const now = new Date();
+        const jstTime = new Date(now.getTime() + (9 * 60 * 60 * 1000)); // UTC+9
+        return jstTime.toLocaleString('ja-JP', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            timeZone: 'Asia/Tokyo'
+        });
+    }
+
+    /**
+     * 日時をJST形式でフォーマット
+     */
+    static formatJSTTime(date) {
+        if (!date) return '';
+        
+        const targetDate = new Date(date);
+        return targetDate.toLocaleString('ja-JP', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Tokyo'
+        });
+    }
+
+    /**
+     * サービス名を日本語で取得
+     */
+    static getServiceDisplayName(serviceId) {
+        const service = this.getServiceById(serviceId);
+        if (!service) return serviceId.toUpperCase();
+        
+        // 日本語名がある場合は併記、ない場合は英語名のみ
+        const japaneseName = this.getJapaneseServiceName(serviceId);
+        if (japaneseName && japaneseName !== service.name) {
+            return `${service.name} (${japaneseName})`;
+        }
+        return service.name;
+    }
+
+    /**
+     * サービスの日本語名を取得
+     */
+    static getJapaneseServiceName(serviceId) {
+        const serviceNames = {
+            'ec2': 'Elastic Compute Cloud',
+            'lambda': 'サーバーレスコンピューティング',
+            's3': 'Simple Storage Service',
+            'rds': 'リレーショナルデータベース',
+            'dynamodb': 'NoSQLデータベース',
+            'vpc': 'Virtual Private Cloud',
+            'cloudfront': 'コンテンツ配信ネットワーク',
+            'route53': 'DNSウェブサービス',
+            'elb': 'ロードバランサー',
+            'iam': 'アイデンティティ・アクセス管理',
+            'cloudwatch': '監視・可観測性',
+            'sns': 'Simple Notification Service',
+            'sqs': 'Simple Queue Service',
+            'kinesis': 'リアルタイムデータストリーミング',
+            'sagemaker': '機械学習プラットフォーム'
+        };
+        
+        return serviceNames[serviceId] || null;
+    }
+
+    /**
+     * カテゴリ名を日本語で取得
+     */
+    static getCategoryDisplayName(categoryId) {
+        return CATEGORIES[categoryId]?.name || categoryId;
+    }
+
+    /**
+     * リージョン名を日本語で取得
+     */
+    static getRegionDisplayName(regionId) {
+        const region = this.getRegionById(regionId);
+        return region ? region.displayName : regionId;
+    }
+
+    /**
+     * サービスのアイコンを取得
+     */
+    static getServiceIcon(serviceId) {
+        const service = this.getServiceById(serviceId);
+        if (service && service.icon) {
+            return service.icon;
+        }
+        
+        // カテゴリベースのデフォルトアイコン
+        const categoryIcons = {
+            'Compute': 'fas fa-microchip',
+            'Storage': 'fas fa-hdd',
+            'Database': 'fas fa-database',
+            'Networking': 'fas fa-network-wired',
+            'Security': 'fas fa-shield-alt',
+            'Management': 'fas fa-cogs',
+            'Integration': 'fas fa-plug',
+            'Analytics': 'fas fa-chart-bar',
+            'ML': 'fas fa-brain',
+            'DevTools': 'fas fa-code'
+        };
+        
+        if (service && service.category) {
+            return categoryIcons[service.category] || 'fas fa-cube';
+        }
+        
+        return 'fas fa-cube';
+    }
+
+    /**
+     * 時間の差分を計算（人間が読みやすい形式）
+     */
+    static getTimeAgo(date) {
+        const now = new Date();
+        const targetDate = new Date(date);
+        const diffMs = now - targetDate;
+        const diffMinutes = Math.floor(diffMs / (1000 * 60));
+        const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+        if (diffMinutes < 1) {
+            return 'たった今';
+        } else if (diffMinutes < 60) {
+            return `${diffMinutes}分前`;
+        } else if (diffHours < 24) {
+            return `${diffHours}時間前`;
+        } else if (diffDays < 7) {
+            return `${diffDays}日前`;
+        } else {
+            return this.formatJSTTime(date);
+        }
+    }
+
+    /**
+     * データの妥当性をチェック
+     */
+    static validateServiceData(service) {
+        return service && 
+               typeof service.id === 'string' && 
+               typeof service.name === 'string' && 
+               typeof service.category === 'string';
+    }
+
+    /**
+     * データの妥当性をチェック（リージョン）
+     */
+    static validateRegionData(region) {
+        return region && 
+               typeof region.id === 'string' && 
+               typeof region.name === 'string' && 
+               typeof region.displayName === 'string';
+    }
+
+    /**
+     * カテゴリ別にサービスをグループ化
+     */
+    static getServicesByCategory(regionId, category = null) {
         const availability = this.getAvailableServicesForRegion(regionId);
         const allServices = [...availability.available, ...availability.limited];
         
@@ -271,77 +443,51 @@ const DataUtils = {
         }
 
         return services;
-    },
+    }
 
-    // サービスの利用可能性を判定
-    getServiceAvailability(serviceId, regionId) {
+    /**
+     * サービスの利用可能性を判定
+     */
+    static getServiceAvailability(serviceId, regionId) {
         const availability = REGION_SERVICE_AVAILABILITY[regionId];
         if (!availability) return 'unavailable';
 
-        if (availability.available.includes(serviceId)) return 'available';
-        if (availability.limited.includes(serviceId)) return 'limited';
-        return 'unavailable';
-    },
+        if (availability.available.includes(serviceId)) {
+            return 'available';
+        } else if (availability.limited.includes(serviceId)) {
+            return 'limited';
+        } else {
+            return 'unavailable';
+        }
+    }
 
-    // 現在時刻をJSTで取得
-    getCurrentJSTTime() {
-        return new Date().toLocaleString('ja-JP', {
-            timeZone: 'Asia/Tokyo',
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit'
-        });
-    },
-
-    // 日時をJSTフォーマットで表示
-    formatJSTTime(date) {
-        return new Date(date).toLocaleString('ja-JP', {
-            timeZone: 'Asia/Tokyo',
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-    },
-
-    // 詳細な日時フォーマット
-    formatDetailedJSTTime(date) {
-        return new Date(date).toLocaleString('ja-JP', {
-            timeZone: 'Asia/Tokyo',
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-            weekday: 'short',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit'
-        });
-    },
-
-    // 時刻のみフォーマット
-    formatJSTTimeOnly(date) {
+    /**
+     * 時刻のみフォーマット
+     */
+    static formatJSTTimeOnly(date) {
         return new Date(date).toLocaleString('ja-JP', {
             timeZone: 'Asia/Tokyo',
             hour: '2-digit',
             minute: '2-digit'
         });
-    },
+    }
 
-    // 日付のみフォーマット
-    formatJSTDateOnly(date) {
+    /**
+     * 日付のみフォーマット
+     */
+    static formatJSTDateOnly(date) {
         return new Date(date).toLocaleString('ja-JP', {
             timeZone: 'Asia/Tokyo',
             year: 'numeric',
             month: 'short',
             day: 'numeric'
         });
-    },
+    }
 
-    // 相対時間表示
-    formatRelativeTime(date) {
+    /**
+     * 相対時間表示
+     */
+    static formatRelativeTime(date) {
         const now = new Date();
         const diff = now - new Date(date);
         const minutes = Math.floor(diff / (1000 * 60));
@@ -357,10 +503,12 @@ const DataUtils = {
         } else {
             return '今';
         }
-    },
+    }
 
-    // 継続時間をフォーマット
-    formatDuration(startTime, endTime = null) {
+    /**
+     * 継続時間をフォーマット
+     */
+    static formatDuration(startTime, endTime = null) {
         const end = endTime ? new Date(endTime) : new Date();
         const start = new Date(startTime);
         const diff = end - start;
@@ -376,10 +524,12 @@ const DataUtils = {
         } else {
             return `${minutes}分`;
         }
-    },
+    }
 
-    // タイムゾーン情報を取得
-    getTimezoneInfo() {
+    /**
+     * タイムゾーン情報を取得
+     */
+    static getTimezoneInfo() {
         const now = new Date();
         const jstOffset = 9; // JST = UTC+9
         const localOffset = -now.getTimezoneOffset() / 60;
@@ -398,10 +548,12 @@ const DataUtils = {
             },
             isDifferent: jstOffset !== localOffset
         };
-    },
+    }
 
-    // 現在時刻を複数タイムゾーンで表示
-    getCurrentTimeMultiZone() {
+    /**
+     * 現在時刻を複数タイムゾーンで表示
+     */
+    static getCurrentTimeMultiZone() {
         const now = new Date();
         const timezoneInfo = this.getTimezoneInfo();
         
@@ -418,4 +570,4 @@ const DataUtils = {
             } : null
         };
     }
-};
+}

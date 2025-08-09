@@ -1,12 +1,146 @@
 // AWS リージョンステータス監視 - メインアプリケーション
 
 /**
+ * ThemeManagerクラス
+ * ダークモード・ライトモードの切り替えを管理
+ */
+class ThemeManager {
+    constructor() {
+        this.currentTheme = this.getStoredTheme() || this.getPreferredTheme();
+        this.init();
+    }
+
+    init() {
+        this.applyTheme(this.currentTheme);
+        this.setupEventListeners();
+        this.updateThemeToggle();
+    }
+
+    /**
+     * 保存されたテーマを取得
+     */
+    getStoredTheme() {
+        return localStorage.getItem('theme');
+    }
+
+    /**
+     * システム設定に基づく推奨テーマを取得
+     */
+    getPreferredTheme() {
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            return 'dark';
+        }
+        return 'light';
+    }
+
+    /**
+     * テーマを適用
+     */
+    applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        this.currentTheme = theme;
+        localStorage.setItem('theme', theme);
+        
+        // ページタイトルにテーマ情報を反映
+        const titleSuffix = theme === 'dark' ? ' (ダークモード)' : '';
+        if (!document.title.includes('(ダークモード)') && !document.title.includes('(ライトモード)')) {
+            document.title += titleSuffix;
+        } else {
+            document.title = document.title.replace(/ \((ダーク|ライト)モード\)/, titleSuffix);
+        }
+    }
+
+    /**
+     * テーマを切り替え
+     */
+    toggleTheme(theme) {
+        this.applyTheme(theme);
+        this.updateThemeToggle();
+        
+        // テーマ変更をアナウンス（スクリーンリーダー用）
+        this.announceThemeChange(theme);
+    }
+
+    /**
+     * テーマ切り替えボタンの状態を更新
+     */
+    updateThemeToggle() {
+        const lightModeBtn = document.getElementById('lightMode');
+        const darkModeBtn = document.getElementById('darkMode');
+        
+        if (lightModeBtn && darkModeBtn) {
+            lightModeBtn.checked = this.currentTheme === 'light';
+            darkModeBtn.checked = this.currentTheme === 'dark';
+        }
+    }
+
+    /**
+     * テーマ変更をアナウンス
+     */
+    announceThemeChange(theme) {
+        const message = theme === 'dark' ? 'ダークモードに切り替えました' : 'ライトモードに切り替えました';
+        
+        // aria-live領域を作成してアナウンス
+        const announcement = document.createElement('div');
+        announcement.setAttribute('aria-live', 'polite');
+        announcement.setAttribute('aria-atomic', 'true');
+        announcement.className = 'visually-hidden';
+        announcement.textContent = message;
+        
+        document.body.appendChild(announcement);
+        
+        // 3秒後に削除
+        setTimeout(() => {
+            document.body.removeChild(announcement);
+        }, 3000);
+    }
+
+    /**
+     * イベントリスナーを設定
+     */
+    setupEventListeners() {
+        // テーマ切り替えボタンのイベント
+        document.addEventListener('change', (e) => {
+            if (e.target.name === 'theme') {
+                this.toggleTheme(e.target.value);
+            }
+        });
+
+        // システムテーマ変更の監視
+        if (window.matchMedia) {
+            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+                // ユーザーが手動でテーマを設定していない場合のみ自動切り替え
+                if (!this.getStoredTheme()) {
+                    const newTheme = e.matches ? 'dark' : 'light';
+                    this.toggleTheme(newTheme);
+                }
+            });
+        }
+    }
+
+    /**
+     * 現在のテーマを取得
+     */
+    getCurrentTheme() {
+        return this.currentTheme;
+    }
+}
+
+/**
  * RegionSelectorコンポーネント
  * リージョン選択UIとイベント処理を担当
  */
 class RegionSelector {
     constructor(containerId, onRegionChange) {
         this.container = document.getElementById(containerId);
+        if (!this.container) {
+            throw new Error(`RegionSelector: 要素が見つかりません (ID: ${containerId})`);
+        }
+        
+        if (!REGIONS) {
+            throw new Error('RegionSelector: REGIONSが定義されていません');
+        }
+        
         this.currentRegion = 'ap-northeast-1'; // デフォルトは東京
         this.regions = REGIONS;
         this.onRegionChange = onRegionChange;
@@ -217,27 +351,34 @@ class DataService {
      * 指定リージョンの全サービスステータスを取得
      */
     async fetchAllServicesStatus(regionId) {
+        console.log(`fetchAllServicesStatus開始: regionId=${regionId}`);
         const cacheKey = `services_${regionId}`;
         
         // キャッシュチェック（5分以内）
         if (this.isCacheValid(cacheKey)) {
+            console.log('キャッシュからデータを返します');
             return this.getCachedData(cacheKey);
         }
 
         try {
+            console.log('モックデータを生成中...');
             // モックデータを生成
             const services = this.generateMockServiceData(regionId);
+            console.log(`生成されたサービス数: ${services.length}`);
             
             // キャッシュに保存
             this.setCachedData(cacheKey, services);
+            console.log('データをキャッシュに保存しました');
             
             return services;
         } catch (error) {
             console.error('サービスステータス取得エラー:', error);
+            console.error('エラースタック:', error.stack);
             
             // エラー時はキャッシュデータを返す
             const cachedData = this.getCachedData(cacheKey);
             if (cachedData) {
+                console.log('エラー時にキャッシュデータを返します');
                 return cachedData;
             }
             
@@ -296,38 +437,55 @@ class DataService {
      * モックサービスデータを生成
      */
     generateMockServiceData(regionId) {
-        const availability = this.getAvailableServicesForRegion(regionId);
-        const services = [];
+        console.log(`generateMockServiceData開始: regionId=${regionId}`);
+        
+        try {
+            const availability = DataUtils.getAvailableServicesForRegion(regionId);
+            console.log('利用可能性データ:', availability);
+            
+            const services = [];
 
-        // 利用可能なサービス
-        availability.available.forEach(serviceId => {
-            const serviceInfo = DataUtils.getServiceById(serviceId);
-            if (serviceInfo) {
-                services.push({
-                    ...serviceInfo,
-                    status: this.getRandomStatus(['operational', 'operational', 'operational', 'degraded']),
-                    region: regionId,
-                    lastUpdated: new Date(),
-                    availability: 'available'
-                });
-            }
-        });
+            // 利用可能なサービス
+            console.log(`利用可能なサービス数: ${availability.available.length}`);
+            availability.available.forEach(serviceId => {
+                const serviceInfo = DataUtils.getServiceById(serviceId);
+                if (serviceInfo) {
+                    services.push({
+                        ...serviceInfo,
+                        status: this.getRandomStatus(['operational', 'operational', 'operational', 'degraded']),
+                        region: regionId,
+                        lastUpdated: new Date(),
+                        availability: 'available'
+                    });
+                } else {
+                    console.warn(`サービス情報が見つかりません: ${serviceId}`);
+                }
+            });
 
-        // 制限付きサービス
-        availability.limited.forEach(serviceId => {
-            const serviceInfo = DataUtils.getServiceById(serviceId);
-            if (serviceInfo) {
-                services.push({
-                    ...serviceInfo,
-                    status: this.getRandomStatus(['operational', 'degraded']),
-                    region: regionId,
-                    lastUpdated: new Date(),
-                    availability: 'limited'
-                });
-            }
-        });
+            // 制限付きサービス
+            console.log(`制限付きサービス数: ${availability.limited.length}`);
+            availability.limited.forEach(serviceId => {
+                const serviceInfo = DataUtils.getServiceById(serviceId);
+                if (serviceInfo) {
+                    services.push({
+                        ...serviceInfo,
+                        status: this.getRandomStatus(['operational', 'degraded']),
+                        region: regionId,
+                        lastUpdated: new Date(),
+                        availability: 'limited'
+                    });
+                } else {
+                    console.warn(`サービス情報が見つかりません: ${serviceId}`);
+                }
+            });
 
-        return services.sort((a, b) => a.name.localeCompare(b.name));
+            console.log(`生成されたサービス総数: ${services.length}`);
+            return services.sort((a, b) => a.name.localeCompare(b.name));
+        } catch (error) {
+            console.error('generateMockServiceDataエラー:', error);
+            console.error('エラースタック:', error.stack);
+            throw error;
+        }
     }
 
     /**
@@ -336,7 +494,7 @@ class DataService {
     generateMockIncidentData(regionId) {
         const region = DataUtils.getRegionById(regionId);
         const incidents = [];
-        const availability = this.getAvailableServicesForRegion(regionId);
+        const availability = DataUtils.getAvailableServicesForRegion(regionId);
         const availableServices = [...availability.available, ...availability.limited];
         
         // リージョン別の障害パターンを定義
@@ -573,7 +731,7 @@ class DataService {
                 this.getRegionIncidentPatterns(regionId)[0],
                 regionId,
                 region,
-                this.getAvailableServicesForRegion(regionId).available,
+                DataUtils.getAvailableServicesForRegion(regionId).available,
                 0
             );
             incident.startTime = new Date(date);
@@ -635,7 +793,15 @@ class DataService {
 class ServiceStatusDisplay {
     constructor(containerId) {
         this.container = document.getElementById(containerId);
+        if (!this.container) {
+            throw new Error(`ServiceStatusDisplay: 要素が見つかりません (ID: ${containerId})`);
+        }
+        
         this.loadingIndicator = document.getElementById('loadingIndicator');
+        if (!this.loadingIndicator) {
+            console.warn('ServiceStatusDisplay: loadingIndicator要素が見つかりません');
+        }
+        
         this.services = [];
         this.filteredServices = [];
         this.currentCategory = null;
@@ -910,6 +1076,10 @@ class ResponsiveLayoutManager {
     constructor() {
         this.currentBreakpoint = '';
         this.layoutContainer = document.getElementById('mainLayout');
+        if (!this.layoutContainer) {
+            console.warn('ResponsiveLayoutManager: mainLayout要素が見つかりません');
+        }
+        
         this.breakpoints = {
             sm: 576,
             md: 768,
@@ -1300,6 +1470,14 @@ class ResponsiveLayoutManager {
 class ServiceCategoryFilter {
     constructor(containerId, onFilterChange) {
         this.container = document.getElementById(containerId);
+        if (!this.container) {
+            throw new Error(`ServiceCategoryFilter: 要素が見つかりません (ID: ${containerId})`);
+        }
+        
+        if (!CATEGORIES) {
+            throw new Error('ServiceCategoryFilter: CATEGORIESが定義されていません');
+        }
+        
         this.categories = Object.keys(CATEGORIES);
         this.activeCategory = null; // null = 全て表示
         this.onFilterChange = onFilterChange;
@@ -1594,6 +1772,10 @@ class ServiceCategoryFilter {
 class IncidentHistory {
     constructor(containerId) {
         this.container = document.getElementById(containerId);
+        if (!this.container) {
+            throw new Error(`IncidentHistory: 要素が見つかりません (ID: ${containerId})`);
+        }
+        
         this.incidents = [];
         this.currentRegion = null;
         this.sortOrder = 'desc'; // desc: 新しい順, asc: 古い順
@@ -1728,12 +1910,22 @@ class IncidentHistory {
                             <div class="affected-services">
                                 ${incident.affectedServices.map(serviceId => {
                                     const service = DataUtils.getServiceById(serviceId);
-                                    return service ? `
-                                        <span class="service-tag">
-                                            <i class="${service.icon}" aria-hidden="true"></i>
-                                            ${service.name}
-                                        </span>
-                                    ` : '';
+                                    if (service) {
+                                        return `
+                                            <span class="service-tag">
+                                                <i class="${service.icon || 'fas fa-cube'}" aria-hidden="true"></i>
+                                                ${service.name}
+                                            </span>
+                                        `;
+                                    } else {
+                                        // サービスが見つからない場合のフォールバック
+                                        return `
+                                            <span class="service-tag">
+                                                <i class="fas fa-cube" aria-hidden="true"></i>
+                                                ${serviceId.toUpperCase()}
+                                            </span>
+                                        `;
+                                    }
                                 }).join('')}
                             </div>
                         </div>
@@ -1934,13 +2126,24 @@ class IncidentHistory {
                         <div class="affected-services-list">
                             ${incident.affectedServices.map(serviceId => {
                                 const service = DataUtils.getServiceById(serviceId);
-                                return service ? `
-                                    <div class="service-item-small">
-                                        <i class="${service.icon}"></i>
-                                        <span>${service.name}</span>
-                                        <small class="text-muted">${service.displayName}</small>
-                                    </div>
-                                ` : '';
+                                if (service) {
+                                    return `
+                                        <div class="service-item-small">
+                                            <i class="${service.icon || 'fas fa-cube'}"></i>
+                                            <span>${service.name}</span>
+                                            <small class="text-muted">${service.displayName}</small>
+                                        </div>
+                                    `;
+                                } else {
+                                    // サービスが見つからない場合のフォールバック
+                                    return `
+                                        <div class="service-item-small">
+                                            <i class="fas fa-cube"></i>
+                                            <span>${serviceId.toUpperCase()}</span>
+                                            <small class="text-muted">不明なサービス</small>
+                                        </div>
+                                    `;
+                                }
                             }).join('')}
                         </div>
                     </div>
@@ -2491,41 +2694,71 @@ class AutoRefreshManager {
  */
 class AWSRegionStatusMonitor {
     constructor() {
+        this.themeManager = new ThemeManager();
         this.dataService = new DataService();
         this.regionSelector = null;
         this.serviceDisplay = null;
+        this.categoryFilter = null;
+        this.incidentHistory = null;
+        this.autoRefreshManager = null;
+        this.layoutManager = null;
         this.currentRegion = 'ap-northeast-1';
         
-        this.init();
+        // 非同期初期化を実行
+        this.init().catch(error => {
+            console.error('アプリケーション初期化エラー:', error);
+            this.showGlobalError('アプリケーションの初期化に失敗しました');
+        });
     }
 
     async init() {
         try {
+            console.log('アプリケーション初期化を開始します...');
+            
             // コンポーネント初期化
+            console.log('コンポーネントを初期化中...');
             this.initializeComponents();
+            console.log('コンポーネント初期化完了');
+            
+            // フィルター状態を復元（コンポーネント初期化後）
+            if (this.categoryFilter && typeof this.categoryFilter.restoreFilterState === 'function') {
+                console.log('フィルター状態を復元中...');
+                this.categoryFilter.restoreFilterState();
+                console.log('フィルター状態復元完了');
+            }
             
             // 初期データ読み込み
+            console.log('初期データを読み込み中...');
             await this.loadInitialData();
-            
-            // フィルター状態を復元
-            this.categoryFilter.restoreFilterState();
+            console.log('初期データ読み込み完了');
             
             // イベントリスナー設定
+            console.log('イベントリスナーを設定中...');
             this.setupEventListeners();
+            console.log('イベントリスナー設定完了');
             
             // 最終更新時刻を表示
+            console.log('最終更新時刻を更新中...');
             this.updateLastUpdateTime();
+            console.log('最終更新時刻更新完了');
             
             // パフォーマンス最適化を実行
+            console.log('パフォーマンス最適化を実行中...');
             this.optimizePerformance();
+            console.log('パフォーマンス最適化完了');
             
             // 自動更新を開始
-            this.autoRefreshManager.startAutoRefresh();
+            if (this.autoRefreshManager && typeof this.autoRefreshManager.startAutoRefresh === 'function') {
+                console.log('自動更新を開始中...');
+                this.autoRefreshManager.startAutoRefresh();
+                console.log('自動更新開始完了');
+            }
             
             console.log('AWS リージョンステータス監視アプリが初期化されました');
         } catch (error) {
             console.error('アプリケーション初期化エラー:', error);
-            this.showGlobalError('アプリケーションの初期化に失敗しました');
+            console.error('エラースタック:', error.stack);
+            this.showGlobalError(`アプリケーションの初期化に失敗しました: ${error.message}`);
         }
     }
 
@@ -2533,43 +2766,68 @@ class AWSRegionStatusMonitor {
      * コンポーネントを初期化
      */
     initializeComponents() {
-        // ResponsiveLayoutManagerを初期化
-        this.layoutManager = new ResponsiveLayoutManager();
-        
-        // RegionSelectorを初期化
-        this.regionSelector = new RegionSelector('regionSelector', (regionId) => {
-            this.onRegionChange(regionId);
-        });
+        try {
+            // ResponsiveLayoutManagerを初期化
+            console.log('ResponsiveLayoutManagerを初期化中...');
+            this.layoutManager = new ResponsiveLayoutManager();
+            console.log('ResponsiveLayoutManager初期化完了');
+            
+            // RegionSelectorを初期化
+            console.log('RegionSelectorを初期化中...');
+            this.regionSelector = new RegionSelector('regionSelector', (regionId) => {
+                this.onRegionChange(regionId);
+            });
+            console.log('RegionSelector初期化完了');
 
-        // ServiceStatusDisplayを初期化
-        this.serviceDisplay = new ServiceStatusDisplay('statusContainer');
+            // ServiceStatusDisplayを初期化
+            console.log('ServiceStatusDisplayを初期化中...');
+            this.serviceDisplay = new ServiceStatusDisplay('statusContainer');
+            console.log('ServiceStatusDisplay初期化完了');
+            
+            // ServiceCategoryFilterを初期化
+            console.log('ServiceCategoryFilterを初期化中...');
+            this.categoryFilter = new ServiceCategoryFilter('categoryFilterContainer', (category) => {
+                this.onCategoryChange(category);
+            });
+            console.log('ServiceCategoryFilter初期化完了');
+            
+            // IncidentHistoryを初期化
+            console.log('IncidentHistoryを初期化中...');
+            this.incidentHistory = new IncidentHistory('incidentsContainer');
+            console.log('IncidentHistory初期化完了');
         
-        // ServiceCategoryFilterを初期化
-        this.categoryFilter = new ServiceCategoryFilter('categoryFilterContainer', (category) => {
-            this.onCategoryChange(category);
-        });
-        
-        // IncidentHistoryを初期化
-        this.incidentHistory = new IncidentHistory('incidentsContainer');
-        
-        // AutoRefreshManagerを初期化
-        this.autoRefreshManager = new AutoRefreshManager(
-            () => this.performAutoRefresh(),
-            {
-                refreshInterval: 300000, // 5分
-                maxRetries: 3,
-                retryDelay: 5000
-            }
-        );
-        
-        // タッチフレンドリーUIを初期化
-        this.initializeTouchUI();
-        
-        // アクセシビリティ機能を初期化
-        this.initializeAccessibility();
-        
-        // 統合テスト機能を初期化（開発環境のみ）
-        this.initializeIntegrationTests();
+            // AutoRefreshManagerを初期化
+            console.log('AutoRefreshManagerを初期化中...');
+            this.autoRefreshManager = new AutoRefreshManager(
+                () => this.performAutoRefresh(),
+                {
+                    refreshInterval: 300000, // 5分
+                    maxRetries: 3,
+                    retryDelay: 5000
+                }
+            );
+            console.log('AutoRefreshManager初期化完了');
+            
+            // タッチフレンドリーUIを初期化
+            console.log('タッチフレンドリーUIを初期化中...');
+            this.initializeTouchUI();
+            console.log('タッチフレンドリーUI初期化完了');
+            
+            // アクセシビリティ機能を初期化
+            console.log('アクセシビリティ機能を初期化中...');
+            this.initializeAccessibility();
+            console.log('アクセシビリティ機能初期化完了');
+            
+            // 統合テスト機能を初期化（開発環境のみ）
+            console.log('統合テスト機能を初期化中...');
+            this.initializeIntegrationTests();
+            console.log('統合テスト機能初期化完了');
+            
+        } catch (error) {
+            console.error('コンポーネント初期化エラー:', error);
+            console.error('エラースタック:', error.stack);
+            throw new Error(`コンポーネント初期化に失敗しました: ${error.message}`);
+        }
     }
 
     /**
@@ -2610,34 +2868,47 @@ class AWSRegionStatusMonitor {
      * 指定リージョンのデータを読み込み
      */
     async loadRegionData(regionId) {
+        console.log(`loadRegionData開始: regionId=${regionId}`);
         try {
+            console.log('ローディング表示を開始');
             this.serviceDisplay.showLoading();
             
+            console.log('サービスステータスを取得中...');
             // サービスステータスを取得
             const services = await this.dataService.fetchAllServicesStatus(regionId);
+            console.log(`取得したサービス数: ${services.length}`);
             
+            console.log('カテゴリフィルターのサービスデータを更新中...');
             // カテゴリフィルターのサービスデータを更新
             this.categoryFilter.updateServices(services);
             
+            console.log('サービス表示を更新中...');
             // 現在のフィルター状態に応じて表示
             const activeCategory = this.categoryFilter.getActiveCategory();
             if (activeCategory) {
+                console.log(`アクティブカテゴリでフィルタリング: ${activeCategory}`);
                 this.serviceDisplay.filterByCategory(activeCategory);
             } else {
+                console.log('カテゴリ別にサービスを表示');
                 this.serviceDisplay.renderServicesByCategory(services);
             }
             
+            console.log('障害・メンテナンス履歴を読み込み中...');
             // 障害・メンテナンス履歴を読み込み
             await this.loadIncidentHistory(regionId);
             
+            console.log('アラートサマリーを更新中...');
             // アラートサマリーを更新
             this.updateAlertSummary(services);
             
+            console.log('最終更新時刻を更新中...');
             // 最終更新時刻を更新
             this.updateLastUpdateTime();
             
+            console.log('loadRegionData完了');
         } catch (error) {
             console.error('リージョンデータ読み込みエラー:', error);
+            console.error('エラースタック:', error.stack);
             this.serviceDisplay.showError('データの読み込みに失敗しました');
         }
     }
@@ -5250,8 +5521,8 @@ class AWSRegionStatusMonitor {
         // プリフェッチ戦略
         this.setupPrefetching();
         
-        // キャッシュ圧縮
-        this.setupCacheCompression();
+        // キャッシュ圧縮（将来の実装予定）
+        // this.setupCacheCompression();
     }
 
     /**
@@ -5603,15 +5874,87 @@ class AWSRegionStatusMonitor {
 
 // アプリケーション初期化
 document.addEventListener('DOMContentLoaded', () => {
+    console.log('DOM読み込み完了');
+    
     // グローバルエラーハンドラー
     window.addEventListener('error', (event) => {
         console.error('グローバルエラー:', event.error);
+        console.error('エラー詳細:', {
+            message: event.message,
+            filename: event.filename,
+            lineno: event.lineno,
+            colno: event.colno,
+            error: event.error
+        });
     });
 
     window.addEventListener('unhandledrejection', (event) => {
         console.error('未処理のPromise拒否:', event.reason);
+        console.error('Promise拒否詳細:', event);
     });
 
-    // アプリケーション開始
-    window.awsStatusMonitor = new AWSRegionStatusMonitor();
+    try {
+        console.log('アプリケーション初期化開始');
+        
+        // 依存関係チェック
+        if (typeof window.t === 'undefined') {
+            throw new Error('i18n.js が正しく読み込まれていません');
+        }
+        console.log('✓ i18n.js 読み込み確認');
+        
+        if (typeof REGIONS === 'undefined') {
+            throw new Error('REGIONS が定義されていません');
+        }
+        console.log('✓ REGIONS 定義確認');
+        
+        if (typeof AWS_SERVICES === 'undefined') {
+            throw new Error('AWS_SERVICES が定義されていません');
+        }
+        console.log('✓ AWS_SERVICES 定義確認');
+        
+        if (typeof DataUtils === 'undefined') {
+            throw new Error('DataUtils が定義されていません');
+        }
+        console.log('✓ DataUtils 定義確認');
+        
+        // アプリケーション開始
+        console.log('AWSRegionStatusMonitor インスタンス作成中...');
+        window.awsStatusMonitor = new AWSRegionStatusMonitor();
+        console.log('✓ AWSRegionStatusMonitor インスタンス作成完了');
+        
+        console.log('アプリケーション初期化実行中...');
+        window.awsStatusMonitor.init().then(() => {
+            console.log('✓ アプリケーション初期化完了');
+        }).catch(error => {
+            console.error('✗ アプリケーション初期化エラー:', error);
+            console.error('エラースタック:', error.stack);
+        });
+        
+    } catch (error) {
+        console.error('✗ アプリケーション開始エラー:', error);
+        console.error('エラースタック:', error.stack);
+        
+        // エラー表示
+        const errorDiv = document.createElement('div');
+        errorDiv.style.cssText = `
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            background: #ffebee;
+            color: #c62828;
+            padding: 20px;
+            border-radius: 5px;
+            border: 1px solid #ef5350;
+            z-index: 9999;
+            font-family: monospace;
+        `;
+        errorDiv.innerHTML = `
+            <h3>アプリケーション初期化エラー</h3>
+            <p><strong>エラー:</strong> ${error.message}</p>
+            <p><strong>詳細:</strong> ブラウザのコンソールを確認してください。</p>
+            <button onclick="this.parentElement.remove()" style="margin-top: 10px; padding: 5px 10px;">閉じる</button>
+        `;
+        document.body.appendChild(errorDiv);
+    }
 });
